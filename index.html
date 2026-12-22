@@ -316,7 +316,7 @@ function renderResumen() {
     const b = bobinas.find(x => x.id_bobina === p.id_bobina);
     return a + (b ? Number(p.gramos) * costeGramo(b) : 0);
   }, 0);
-  const bajos = bobinas.filter(b => restante(b) <= 100).length;
+  const bajos = bobinas.filter(b => !b.agotada && restante(b) <= 100).length;
 
   $('kpis').innerHTML = [
     ['Bobinas', bobinas.length, 'registradas'],
@@ -372,7 +372,7 @@ function renderResumen() {
       <div class="s">${g(c.cons)}${c.metros ? ' · ' + metrosTxt(c.metros) : ''}</div></div>`).join('') + '</div>'
     : '<div class="muted">Aún no hay bobinas.</div>';
 
-  const alertas = bobinas.filter(b => restante(b) <= 100);
+  const alertas = bobinas.filter(b => !b.agotada && restante(b) <= 100);
   $('alertas').innerHTML = alertas.length
     ? '<div class="grid">' + alertas.map(b => `<div class="card"><div class="t">${esc(b.id_bobina)}</div><div class="s">Quedan ${g(restante(b))}</div><span class="tag alerta">Bajo stock</span></div>`).join('') + '</div>'
     : '<div class="muted">Todo en orden.</div>';
@@ -389,8 +389,9 @@ function renderBobinas() {
       <div class="s">${esc(b.formato)}${b.notas ? ' · ' + esc(b.notas) : ''}</div>
       <div class="s">${g(r)} de ${g(b.peso_g)}</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <span class="tag ${bajo ? 'alerta' : 'ok'}">${bajo ? 'Bajo stock' : 'OK'}</span>
+      ${b.agotada ? '<span class="tag" style="background:#EEF2F2;color:var(--grey)">Agotada</span>' : `<span class="tag ${bajo ? 'alerta' : 'ok'}">${bajo ? 'Bajo stock' : 'OK'}</span>`}
       <div class="acciones"><button class="ghost" onclick="editarBobina('${b.id}')">Editar</button>
+      <button class="ghost" onclick="alternarAgotada('${b.id}')">${b.agotada ? 'Reactivar' : 'Agotada'}</button>
       <button class="ghost danger" onclick="borrarBobina('${b.id}')">Eliminar</button></div>
     </div>`;
   }).join('') + '</div>' : '<div class="muted">Aún no hay bobinas.</div>';
@@ -421,7 +422,9 @@ function renderTipos() {
 
 function renderSelectBobinas() {
   const actual = $('pBobina').value;
-  $('pBobina').innerHTML = '<option value="">Elige una bobina…</option>' + bobinas.map(b =>
+  const enEdicion = editandoImpresionId ? impresiones.find(p => p.id === editandoImpresionId) : null;
+  const visibles = bobinas.filter(b => !b.agotada || b.id_bobina === actual || (enEdicion && enEdicion.id_bobina === b.id_bobina));
+  $('pBobina').innerHTML = '<option value="">Elige una bobina…</option>' + visibles.map(b =>
     `<option value="${esc(b.id_bobina)}">${esc(b.id_bobina)} (${g(restante(b))})</option>`).join('');
   if (actual) $('pBobina').value = actual;
   actualizarInfoBobina();
@@ -624,6 +627,15 @@ $('formBobina').addEventListener('submit', async (e) => {
   }
 });
 
+async function alternarAgotada(id) {
+  const b = bobinas.find(x => x.id === id);
+  if (!b) return;
+  try {
+    await api('bobinas?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ agotada: !b.agotada }), prefer: 'return=minimal' });
+    await cargar();
+  } catch (err) { alert('Error: ' + err.message); }
+}
+
 async function borrarBobina(id) {
   const b = bobinas.find(x => x.id === id);
   if (!b) return;
@@ -783,6 +795,7 @@ function reconfigurar() {
 window.reconfigurar = reconfigurar;
 window.editarBobina = editarBobina;
 window.borrarBobina = borrarBobina;
+window.alternarAgotada = alternarAgotada;
 window.editarImpresion = editarImpresion;
 window.borrarImpresion = borrarImpresion;
 window.repetirImpresion = repetirImpresion;
