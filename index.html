@@ -87,6 +87,19 @@
     </form>
   </section>
 
+  <section id="login" class="hide">
+    <h2>Entrar</h2>
+    <form id="formLogin">
+      <p class="muted">Introduce el correo y la contraseña de tu cuenta.</p>
+      <label>Correo</label>
+      <input id="lEmail" type="email" autocomplete="username" required>
+      <label>Contraseña</label>
+      <input id="lPass" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Entrar</button>
+      <div id="msgLogin" class="msg err"></div>
+    </form>
+  </section>
+
   <section id="tab-resumen">
     <div class="kpis" id="kpis"></div>
     <h2>Por material</h2>
@@ -102,6 +115,7 @@
       <button class="secondary" onclick="exportarBobinas()">Exportar bobinas (CSV)</button>
       <button class="secondary" onclick="exportarImpresiones()">Exportar impresiones (CSV)</button>
     </div>
+    <button class="ghost" onclick="cerrarSesionApp()">Cerrar sesión</button>
     <div id="estado" class="muted" style="margin-top:14px"></div>
   </section>
 
@@ -118,6 +132,10 @@
         <div></div>
       </div>
       <div class="muted" id="pMetrosAviso"></div>
+      <div class="row">
+        <div><label>Horas de impresión</label><input id="pHoras" type="number" min="0" step="1" placeholder="0"></div>
+        <div><label>Minutos</label><input id="pMinutos" type="number" min="0" max="59" step="1" placeholder="0"></div>
+      </div>
       <label>Nombre de la impresión</label>
       <input id="pNombre">
       <label>Bobina</label>
@@ -239,20 +257,57 @@ const eur = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigit
 const g = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' g';
 const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fechaHora = (t) => t ? new Date(t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const tiempoTxt = (m) => (Math.floor(m / 60) ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min';
 const metrosTxt = (m) => Number(m).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m';
 const mensaje = (id, texto, error = false) => { const m = $(id); m.textContent = texto; m.className = 'msg' + (error ? ' err' : ''); };
 
 // ---------- Base de datos ----------
-async function api(path, opts = {}) {
+let sesion = JSON.parse(localStorage.getItem('filamento_sesion') || 'null');
+
+function guardarSesion(j) {
+  sesion = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + j.expires_in };
+  localStorage.setItem('filamento_sesion', JSON.stringify(sesion));
+}
+function cerrarSesion() {
+  sesion = null;
+  localStorage.removeItem('filamento_sesion');
+}
+async function iniciarSesion(email, pass) {
+  const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: pass })
+  });
+  const j = await res.json();
+  if (!res.ok) throw new Error(j.error_description || j.msg || 'Correo o contraseña incorrectos.');
+  guardarSesion(j);
+}
+async function refrescarSesion() {
+  const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { apikey: cfg.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: sesion.refresh_token })
+  });
+  if (!res.ok) { cerrarSesion(); throw new Error('La sesión ha caducado. Vuelve a entrar.'); }
+  guardarSesion(await res.json());
+}
+
+async function api(path, opts = {}, reintento = false) {
+  if (sesion && sesion.expires_at - 60 < Math.floor(Date.now() / 1000)) await refrescarSesion();
+  const token = sesion ? sesion.access_token : cfg.key;
   const res = await fetch(`${cfg.url}/rest/v1/${path}`, {
     ...opts,
     headers: {
       apikey: cfg.key,
-      ...(cfg.key.startsWith('eyJ') ? { Authorization: `Bearer ${cfg.key}` } : {}),
+      Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
       Prefer: opts.prefer || 'return=representation'
     }
   });
+  if (res.status === 401 && sesion && !reintento) {
+    await refrescarSesion();
+    return api(path, opts, true);
+  }
   if (!res.ok) throw new Error(await res.text());
   return res.status === 204 ? null : res.json();
 }
@@ -382,7 +437,8 @@ function renderResumen() {
     if (!p.fecha) return;
     const clave = p.fecha.slice(0, 7);
     const b = bobinas.find(x => x.id_bobina === p.id_bobina);
-    meses[clave] = meses[clave] || { gramos: 0, metros: 0, coste: 0, n: 0 };
+    meses[clave] = meses[clave] || { gramos: 0, metros: 0, coste: 0, n: 0, minutos: 0 };
+    meses[clave].minutos += Number(p.minutos || 0);
     meses[clave].gramos += Number(p.gramos);
     meses[clave].metros += Number(p.metros || 0);
     meses[clave].coste += b ? Number(p.gramos) * costeGramo(b) : 0;
@@ -399,6 +455,7 @@ function renderResumen() {
     return `<div class="card"><div class="t">${esc(etiquetaMes(k))}</div>
       <div class="s">${d.n} impresi${d.n === 1 ? 'ón' : 'ones'}</div>
       <div class="s">${g(d.gramos)}${d.metros ? ' · ' + metrosTxt(d.metros) : ''}</div>
+      ${d.minutos ? `<div class="s">Tiempo ${tiempoTxt(d.minutos)}</div>` : ''}
       <div class="s">${eur(d.coste)}</div></div>`;
   }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
 
@@ -436,6 +493,7 @@ function renderImpresiones() {
       <div class="t"><span class="sw" style="background:${esc(col)}"></span>${esc(p.nombre) || '(sin nombre)'}</div>
       <div class="s">${esc(p.fecha)}</div>
       <div class="s">${g(p.gramos)}${p.metros != null ? ' · ' + metrosTxt(p.metros) : ''} · ${eur(coste)}</div>
+      ${p.minutos ? `<div class="s">Tiempo ${tiempoTxt(p.minutos)}</div>` : ''}
       <div class="s">${esc(p.tipo || '')}</div>
       <div class="s">Registrada ${fechaHora(p.created_at)}</div>
       <div class="acciones"><button class="ghost" onclick="repetirImpresion('${p.id}')">Repetir</button>
@@ -740,6 +798,8 @@ function editarImpresion(id) {
   $('pGramos').value = p.gramos;
   $('pTipo').value = p.tipo || '';
   $('pMetros').value = p.metros ?? '';
+  $('pHoras').value = p.minutos ? Math.floor(p.minutos / 60) : '';
+  $('pMinutos').value = p.minutos ? p.minutos % 60 : '';
   $('pNotas').value = p.notas || '';
   $('tituloImpresion').textContent = 'Editar impresión';
   $('btnImpresion').textContent = 'Guardar cambios';
@@ -788,7 +848,10 @@ $('formImpresion').addEventListener('submit', async (e) => {
   }
 
   const era = !!editandoImpresionId;
-  const payloads = lineas.map(l => ({ ...comun, ...l }));
+  const horas = Number($('pHoras').value) || 0;
+  const mins = Number($('pMinutos').value) || 0;
+  const minutosTotal = (horas || mins) ? horas * 60 + mins : null;
+  const payloads = lineas.map((l, i) => ({ ...comun, ...l, minutos: i === 0 ? minutosTotal : null }));
   mensaje('msgImpresion', 'Guardando…');
   try {
     if (era) await api('impresiones?id=eq.' + editandoImpresionId, { method: 'PATCH', body: JSON.stringify(payloads[0]), prefer: 'return=minimal' });
@@ -874,12 +937,9 @@ window.exportarBobinas = exportarBobinas;
 window.exportarImpresiones = exportarImpresiones;
 
 function arrancar() {
-  if (!cfg) {
-    document.querySelectorAll('main > section').forEach(s => s.classList.add('hide'));
-    $('setup').classList.remove('hide');
-    return;
-  }
-  $('setup').classList.add('hide');
+  document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hide'));
+  if (!cfg) { $('setup').classList.remove('hide'); return; }
+  if (!sesion) { $('login').classList.remove('hide'); return; }
   showTab('registrar');
   $('bFecha').value = hoy();
   $('pFecha').value = hoy();
@@ -888,6 +948,24 @@ function arrancar() {
   previewBobina();
   cargar();
 }
+
+// Entrar y cerrar sesión
+$('formLogin').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  mensaje('msgLogin', 'Entrando…');
+  try {
+    await iniciarSesion($('lEmail').value.trim(), $('lPass').value);
+    $('lPass').value = '';
+    arrancar();
+  } catch (err) {
+    mensaje('msgLogin', err.message, true);
+  }
+});
+function cerrarSesionApp() {
+  cerrarSesion();
+  arrancar();
+}
+window.cerrarSesionApp = cerrarSesionApp;
 
 arrancar();
 </script>
