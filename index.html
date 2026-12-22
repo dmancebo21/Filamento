@@ -86,8 +86,7 @@
 <header>
   <h1>Control de Filamento 3D</h1>
   <nav>
-    <button data-tab="registrar" class="on">Registrar</button>
-    <button data-tab="bobinas">Bobinas</button>
+    <button data-tab="bobinas" class="on">Bobinas</button>
     <button data-tab="impresiones">Impresiones</button>
     <button data-tab="resumen">Resumen</button>
   </nav>
@@ -167,41 +166,12 @@
     <div id="estado" class="muted" style="margin-top:14px"></div>
   </section>
 
-  <section id="tab-registrar" class="hide">
-    <div class="grid-forms"><div>
-    <h2 id="tituloImpresion">Nueva impresión</h2>
-    <form id="formImpresion">
-      <div class="row">
-        <div><label>Fecha</label><input id="pFecha" type="date" required></div>
-        <div><label>Gramos</label><input id="pGramos" type="number" step="0.01" required></div>
-      </div>
-      <div class="row">
-        <div><label>Metros consumidos</label><input id="pMetros" type="number" step="0.01" placeholder="Como en Bambu Studio"></div>
-        <div></div>
-      </div>
-      <div class="muted" id="pMetrosAviso"></div>
-      <div class="row">
-        <div><label>Horas de impresión</label><input id="pHoras" type="number" min="0" step="1" placeholder="0"></div>
-        <div><label>Minutos</label><input id="pMinutos" type="number" min="0" max="59" step="1" placeholder="0"></div>
-      </div>
-      <label>Nombre de la impresión</label>
-      <input id="pNombre" list="listaNombres"><datalist id="listaNombres"></datalist>
-      <label>Bobina</label>
-      <select id="pBobina" required></select>
-      <div class="muted" id="pInfo" style="margin-top:6px"></div>
-      <label>Tipo de proyecto</label>
-      <input id="pTipo" list="listaTipos" placeholder="Soporte para bobinas Drybox"><datalist id="listaTipos"></datalist>
-      <label>Notas</label>
-      <input id="pNotas">
-      <div id="extraBobinas"></div>
-      <button class="secondary" type="button" id="pAnadir" onclick="añadirLineaBobina()">+ Añadir otra bobina</button>
-      <div class="muted" style="margin-top:10px">Se guardará con la hora en que la registras.</div>
-      <button class="primary" type="submit" id="btnImpresion">Guardar impresión</button>
-      <button class="secondary" type="button" id="pCancelar" style="display:none">Cancelar edición</button>
-      <div id="msgImpresion" class="msg"></div>
-    </form>
-    </div><div>
-    <h2 id="tituloBobina">Nueva bobina</h2>
+
+
+  <section id="tab-bobinas" class="hide">
+    <button class="primary" type="button" id="btnNuevaBobina" style="margin-top:0">+ Nueva bobina</button>
+    <div id="contBobina" class="hide" style="margin-top:14px">
+<h2 id="tituloBobina">Nueva bobina</h2>
     <form id="formBobina">
       <div class="row">
         <div><label>Material</label>
@@ -232,18 +202,59 @@
       <div class="preview" id="bPreview">Elige un color para ver el ID.</div>
       <button class="primary" type="submit" id="btnBobina">Guardar bobina</button>
       <button class="secondary" type="button" id="bCancelar" style="display:none">Cancelar edición</button>
-      <div id="msgBobina" class="msg"></div>
+      
     </form>
-    </div></div>
-  </section>
-
-  <section id="tab-bobinas" class="hide">
+    </div>
+    <div id="msgBobina" class="msg"></div>
     <div id="historial" class="hide" style="margin-bottom:14px"></div>
     <h2>Bobinas registradas</h2>
+    <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-bottom:12px">
+      <div><label>Ordenar por</label><select id="ordenCampo">
+        <option value="restante">Restante</option><option value="registro">Orden de registro</option>
+        <option value="material">Material</option><option value="color">Color</option>
+        <option value="fecha">Fecha de compra</option><option value="precio">Precio</option>
+      </select></div>
+      <button class="secondary" type="button" id="ordenSentido" style="margin-top:0;width:auto;padding:11px 14px">↑ De menor a mayor</button>
+    </div>
     <div id="listaBobinas"></div>
   </section>
 
   <section id="tab-impresiones" class="hide">
+    <button class="primary" type="button" id="btnNuevaImpresion" style="margin-top:0">+ Nueva impresión</button>
+    <div id="contImpresion" class="hide" style="margin-top:14px">
+<h2 id="tituloImpresion">Nueva impresión</h2>
+    <form id="formImpresion">
+      <div class="row">
+        <div><label>Fecha</label><input id="pFecha" type="date" required></div>
+        <div><label>Gramos</label><input id="pGramos" type="number" step="0.01" required></div>
+      </div>
+      <div class="row">
+        <div><label>Metros consumidos</label><input id="pMetros" type="number" step="0.01" placeholder="Como en Bambu Studio"></div>
+        <div></div>
+      </div>
+      <div class="muted" id="pMetrosAviso"></div>
+      <div class="row">
+        <div><label>Horas de impresión</label><input id="pHoras" type="number" min="0" step="1" placeholder="0"></div>
+        <div><label>Minutos</label><input id="pMinutos" type="number" min="0" max="59" step="1" placeholder="0"></div>
+      </div>
+      <label>Nombre de la impresión</label>
+      <input id="pNombre" list="listaNombres"><datalist id="listaNombres"></datalist>
+      <label>Bobina</label>
+      <select id="pBobina" required></select>
+      <div class="muted" id="pInfo" style="margin-top:6px"></div>
+      <label>Tipo de proyecto</label>
+      <input id="pTipo" list="listaTipos" placeholder="Soporte para bobinas Drybox"><datalist id="listaTipos"></datalist>
+      <label>Notas</label>
+      <input id="pNotas">
+      <div id="extraBobinas"></div>
+      <button class="secondary" type="button" id="pAnadir" onclick="añadirLineaBobina()">+ Añadir otra bobina</button>
+      <div class="muted" style="margin-top:10px">Se guardará con la hora en que la registras.</div>
+      <button class="primary" type="submit" id="btnImpresion">Guardar impresión</button>
+      <button class="secondary" type="button" id="pCancelar" style="display:none">Cancelar edición</button>
+      
+    </form>
+    </div>
+    <div id="msgImpresion" class="msg"></div>
     <h2>Impresiones registradas</h2>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px">
       <select id="fBobina"></select>
@@ -422,6 +433,7 @@ function siguienteNumero(codigo) {
 
 // ---------- Render ----------
 function render() {
+  renderOrden();
   renderFiltros();
   renderCalc();
   renderTipos();
@@ -588,7 +600,7 @@ function previsionDias(b) {
 }
 
 function renderBobinas() {
-  $('listaBobinas').innerHTML = bobinas.length ? '<div class="grid">' + [...bobinas].reverse().map(b => {
+  $('listaBobinas').innerHTML = bobinas.length ? '<div class="grid">' + bobinasOrdenadas().map(b => {
     const r = restante(b);
     const pct = Number(b.peso_g) ? Math.max(0, Math.min(100, r / Number(b.peso_g) * 100)) : 0;
     const bajo = r <= umbral();
@@ -811,6 +823,7 @@ function cancelarEdicionBobina() {
   mensaje('msgBobina', '');
   renderColorOpciones('');
   previewBobina();
+  $('contBobina').classList.add('hide');
 }
 
 function editarBobina(id) {
@@ -835,7 +848,8 @@ function editarBobina(id) {
   $('bCancelar').style.display = '';
   $('bColorOtro').style.display = 'none';
   previewBobina();
-  showTab('registrar');
+  mostrarFormBobina(true);
+  showTab('bobinas');
 }
 
 $('bMaterial').addEventListener('change', alCambiarMaterial);
@@ -939,6 +953,7 @@ function cancelarEdicionImpresion() {
   $('pAnadir').style.display = '';
   mensaje('msgImpresion', '');
   actualizarInfoBobina();
+  $('contImpresion').classList.add('hide');
 }
 
 function repetirImpresion(id) {
@@ -951,7 +966,8 @@ function repetirImpresion(id) {
   $('pNotas').value = p.notas || '';
   $('tituloImpresion').textContent = 'Nueva impresión (repetida)';
   actualizarInfoBobina();
-  showTab('registrar');
+  mostrarFormImpresion(true);
+  showTab('impresiones');
   $('pGramos').focus();
 }
 
@@ -975,7 +991,8 @@ function editarImpresion(id) {
   $('btnImpresion').textContent = 'Guardar cambios';
   $('pCancelar').style.display = '';
   actualizarInfoBobina();
-  showTab('registrar');
+  mostrarFormImpresion(true);
+  showTab('impresiones');
 }
 
 $('pBobina').addEventListener('change', actualizarInfoBobina);
@@ -1179,9 +1196,51 @@ $('fileCSV').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+// ---------- Ordenar bobinas, mostrar formularios ----------
+let orden = JSON.parse(localStorage.getItem('filamento_orden') || 'null') || { campo: 'restante', sentido: 1 };
+
+function guardarOrden() { localStorage.setItem('filamento_orden', JSON.stringify(orden)); }
+
+function bobinasOrdenadas() {
+  if (orden.campo === 'registro') return [...bobinas].reverse();
+  const valor = (b) => ({
+    material: b.material + ' ' + b.color, color: b.color, restante: restante(b),
+    fecha: b.fecha || '', precio: Number(b.precio)
+  })[orden.campo];
+  const cmp = (x, y) => typeof x === 'string' ? x.localeCompare(y, 'es') : x - y;
+  return [...bobinas].sort((a, b) => cmp(valor(a), valor(b)) * orden.sentido);
+}
+
+function renderOrden() {
+  $('ordenCampo').value = orden.campo;
+  $('ordenSentido').textContent = orden.sentido === 1 ? '↑ De menor a mayor' : '↓ De mayor a menor';
+  $('ordenSentido').style.display = orden.campo === 'registro' ? 'none' : '';
+}
+
+$('ordenCampo').addEventListener('change', () => {
+  orden = { campo: $('ordenCampo').value, sentido: 1 };
+  guardarOrden(); renderBobinas(); renderOrden();
+});
+$('ordenSentido').addEventListener('click', () => {
+  orden.sentido *= -1;
+  guardarOrden(); renderBobinas(); renderOrden();
+});
+
+function mostrarFormBobina(v) { $('contBobina').classList.toggle('hide', !v); }
+function mostrarFormImpresion(v) { $('contImpresion').classList.toggle('hide', !v); }
+
+$('btnNuevaBobina').addEventListener('click', () => {
+  cancelarEdicionBobina(); mostrarFormBobina(true); mensaje('msgBobina', '');
+  $('bColorSel').focus();
+});
+$('btnNuevaImpresion').addEventListener('click', () => {
+  cancelarEdicionImpresion(); mostrarFormImpresion(true); mensaje('msgImpresion', '');
+  $('pGramos').focus();
+});
+
 // ---------- Navegación y arranque ----------
 function showTab(nombre) {
-  ['resumen', 'registrar', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
+  ['resumen', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === nombre));
   window.scrollTo(0, 0);
 }
@@ -1217,7 +1276,7 @@ function arrancar() {
   document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hide'));
   if (!cfg) { $('setup').classList.remove('hide'); return; }
   if (!sesion) { $('login').classList.remove('hide'); return; }
-  showTab('registrar');
+  showTab('bobinas');
   $('bFecha').value = hoy();
   $('pFecha').value = hoy();
   $('bPeso').value = 1000;
