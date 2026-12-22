@@ -219,6 +219,7 @@
   </section>
 
   <section id="tab-bobinas" class="hide">
+    <div id="historial" class="hide" style="margin-bottom:14px"></div>
     <h2>Bobinas registradas</h2>
     <div id="listaBobinas"></div>
   </section>
@@ -525,6 +526,39 @@ function renderResumen() {
     : '<div class="muted">Todo en orden.</div>';
 }
 
+function verHistorial(id) {
+  const b = bobinas.find(x => x.id === id);
+  if (!b) return;
+  const pr = impresiones.filter(p => p.id_bobina === b.id_bobina)
+    .sort((x, y) => (x.fecha || '').localeCompare(y.fecha || ''));
+  const totalG = pr.reduce((a, p) => a + Number(p.gramos), 0);
+  const totalM = pr.reduce((a, p) => a + Number(p.metros || 0), 0);
+  const totalMin = pr.reduce((a, p) => a + Number(p.minutos || 0), 0);
+  let acum = 0;
+  const filas = pr.map(p => {
+    acum += Number(p.gramos);
+    return `<div class="card"><div class="t">${esc(p.nombre) || '(sin nombre)'}</div>
+      <div class="s">${esc(p.fecha)}${p.tipo ? ' · ' + esc(p.tipo) : ''}</div>
+      <div class="s">${g(p.gramos)}${p.metros != null ? ' · ' + metrosTxt(p.metros) : ''}${p.minutos ? ' · ' + tiempoTxt(p.minutos) : ''}</div>
+      <div class="s">Quedaban: ${g(b.peso_g - acum)}</div></div>`;
+  }).join('');
+  $('historial').innerHTML = `
+    <div class="card">
+      <div class="t"><span class="sw" style="background:${esc(colorVisual(b))}"></span>Historial de ${esc(b.id_bobina)}</div>
+      <div class="s">${pr.length} impresi${pr.length === 1 ? 'ón' : 'ones'} · ${g(totalG)}${totalM ? ' · ' + metrosTxt(totalM) : ''}${totalMin ? ' · ' + tiempoTxt(totalMin) : ''}</div>
+      <div class="s">Coste del filamento usado: ${eur(totalG * costeGramo(b))} · Restante: ${g(restante(b))}</div>
+      <button class="ghost" onclick="cerrarHistorial()">Cerrar historial</button>
+    </div>
+    ${pr.length ? '<div class="grid">' + filas + '</div>' : '<div class="muted">Esta bobina todavía no tiene impresiones.</div>'}`;
+  $('historial').classList.remove('hide');
+  window.scrollTo(0, 0);
+}
+
+function cerrarHistorial() {
+  $('historial').classList.add('hide');
+  $('historial').innerHTML = '';
+}
+
 function previsionDias(b) {
   const pr = impresiones.filter(p => p.id_bobina === b.id_bobina && p.fecha);
   if (!pr.length) return null;
@@ -547,7 +581,8 @@ function renderBobinas() {
       ${previsionDias(b) !== null ? `<div class="s">Previsión: ~${previsionDias(b)} días</div>` : ''}
       <div class="bar"><i style="width:${pct}%"></i></div>
       ${b.agotada ? '<span class="tag" style="background:#EEF2F2;color:var(--grey)">Agotada</span>' : `<span class="tag ${bajo ? 'alerta' : 'ok'}">${bajo ? 'Bajo stock' : 'OK'}</span>`}
-      <div class="acciones"><button class="ghost" onclick="editarBobina('${b.id}')">Editar</button>
+      <div class="acciones"><button class="ghost" onclick="verHistorial('${b.id}')">Historial</button>
+      <button class="ghost" onclick="editarBobina('${b.id}')">Editar</button>
       <button class="ghost" onclick="alternarAgotada('${b.id}')">${b.agotada ? 'Reactivar' : 'Agotada'}</button>
       <button class="ghost danger" onclick="borrarBobina('${b.id}')">Eliminar</button></div>
     </div>`;
@@ -1151,6 +1186,8 @@ window.borrarBobina = borrarBobina;
 window.alternarAgotada = alternarAgotada;
 window.editarImpresion = editarImpresion;
 window.borrarImpresion = borrarImpresion;
+window.verHistorial = verHistorial;
+window.cerrarHistorial = cerrarHistorial;
 ['fBobina', 'fMaterial', 'fMes'].forEach(id => $(id).addEventListener('change', renderImpresiones));
 $('fTexto').addEventListener('input', renderImpresiones);
 window.repetirImpresion = repetirImpresion;
