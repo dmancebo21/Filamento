@@ -93,6 +93,8 @@
     <div id="porMaterial"></div>
     <h2>Por color</h2>
     <div id="porColor"></div>
+    <h2>Por mes</h2>
+    <div id="porMes"></div>
     <h2>Bobinas con poco stock</h2>
     <div id="alertas"></div>
     <h2>Copia de seguridad</h2>
@@ -373,6 +375,32 @@ function renderResumen() {
       <div class="s">${esc(c.material)} · ${c.n} bobina${c.n === 1 ? '' : 's'}</div>
       <div class="s">${g(c.cons)}${c.metros ? ' · ' + metrosTxt(c.metros) : ''}</div></div>`).join('') + '</div>'
     : '<div class="muted">Aún no hay bobinas.</div>';
+
+  // Consumo por mes (según la fecha de cada impresión)
+  const meses = {};
+  impresiones.forEach(p => {
+    if (!p.fecha) return;
+    const clave = p.fecha.slice(0, 7);
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    meses[clave] = meses[clave] || { gramos: 0, metros: 0, coste: 0, n: 0 };
+    meses[clave].gramos += Number(p.gramos);
+    meses[clave].metros += Number(p.metros || 0);
+    meses[clave].coste += b ? Number(p.gramos) * costeGramo(b) : 0;
+    meses[clave].n++;
+  });
+  const etiquetaMes = (clave) => {
+    const [a, m] = clave.split('-');
+    const txt = new Date(Number(a), Number(m) - 1, 1).toLocaleString('es-ES', { month: 'long', year: 'numeric' });
+    return txt.charAt(0).toUpperCase() + txt.slice(1);
+  };
+  const mesFilas = Object.keys(meses).sort().reverse();
+  $('porMes').innerHTML = mesFilas.length ? '<div class="grid">' + mesFilas.map(k => {
+    const d = meses[k];
+    return `<div class="card"><div class="t">${esc(etiquetaMes(k))}</div>
+      <div class="s">${d.n} impresi${d.n === 1 ? 'ón' : 'ones'}</div>
+      <div class="s">${g(d.gramos)}${d.metros ? ' · ' + metrosTxt(d.metros) : ''}</div>
+      <div class="s">${eur(d.coste)}</div></div>`;
+  }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
 
   const alertas = bobinas.filter(b => !b.agotada && restante(b) <= 100);
   $('alertas').innerHTML = alertas.length
