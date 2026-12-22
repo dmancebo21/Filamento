@@ -110,11 +110,24 @@
     <div id="porMes"></div>
     <h2>Bobinas con poco stock</h2>
     <div id="alertas"></div>
+    <h2>Lista de compra</h2>
+    <div id="listaCompra"></div>
+    <h2>Aviso de bajo stock</h2>
+    <form id="formUmbral">
+      <div class="row">
+        <div><label>Avisar con menos de (g)</label><input id="uUmbral" type="number" min="0" step="10"></div>
+        <div style="display:flex;align-items:flex-end"><button class="secondary" type="submit" style="margin-top:0">Guardar</button></div>
+      </div>
+      <div id="msgUmbral" class="msg"></div>
+    </form>
     <h2>Copia de seguridad</h2>
     <div class="grid-forms">
       <button class="secondary" onclick="exportarBobinas()">Exportar bobinas (CSV)</button>
       <button class="secondary" onclick="exportarImpresiones()">Exportar impresiones (CSV)</button>
     </div>
+    <label>Importar impresiones desde CSV (copia de seguridad)</label>
+    <input id="fileCSV" type="file" accept=".csv,text/csv">
+    <div id="msgImport" class="msg"></div>
     <button class="ghost" onclick="cerrarSesionApp()">Cerrar sesión</button>
     <div id="estado" class="muted" style="margin-top:14px"></div>
   </section>
@@ -137,7 +150,7 @@
         <div><label>Minutos</label><input id="pMinutos" type="number" min="0" max="59" step="1" placeholder="0"></div>
       </div>
       <label>Nombre de la impresión</label>
-      <input id="pNombre">
+      <input id="pNombre" list="listaNombres"><datalist id="listaNombres"></datalist>
       <label>Bobina</label>
       <select id="pBobina" required></select>
       <div class="muted" id="pInfo" style="margin-top:6px"></div>
@@ -196,6 +209,12 @@
 
   <section id="tab-impresiones" class="hide">
     <h2>Impresiones registradas</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px">
+      <select id="fBobina"></select>
+      <select id="fMaterial"></select>
+      <select id="fMes"></select>
+    </div>
+    <input id="fTexto" placeholder="Buscar por nombre o tipo de proyecto" style="margin-bottom:10px">
     <div id="listaImpresiones"></div>
   </section>
 </main>
@@ -257,6 +276,7 @@ const eur = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigit
 const g = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' g';
 const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fechaHora = (t) => t ? new Date(t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const umbral = () => Number(localStorage.getItem('filamento_umbral')) || 100;
 const tiempoTxt = (m) => (Math.floor(m / 60) ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min';
 const metrosTxt = (m) => Number(m).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m';
 const mensaje = (id, texto, error = false) => { const m = $(id); m.textContent = texto; m.className = 'msg' + (error ? ' err' : ''); };
@@ -359,6 +379,7 @@ function siguienteNumero(codigo) {
 
 // ---------- Render ----------
 function render() {
+  renderFiltros();
   renderTipos();
   renderResumen();
   renderBobinas();
@@ -368,6 +389,7 @@ function render() {
 }
 
 function renderResumen() {
+  $('uUmbral').value = umbral();
   const stockIni = bobinas.reduce((a, b) => a + Number(b.peso_g), 0);
   const consumidoTotal = impresiones.reduce((a, p) => a + Number(p.gramos), 0);
   const comprado = bobinas.reduce((a, b) => a + Number(b.precio), 0);
@@ -375,13 +397,13 @@ function renderResumen() {
     const b = bobinas.find(x => x.id_bobina === p.id_bobina);
     return a + (b ? Number(p.gramos) * costeGramo(b) : 0);
   }, 0);
-  const bajos = bobinas.filter(b => !b.agotada && restante(b) <= 100).length;
+  const bajos = bobinas.filter(b => !b.agotada && restante(b) <= umbral()).length;
 
   $('kpis').innerHTML = [
     ['Bobinas', bobinas.length, 'registradas'],
     ['Stock restante', g(stockIni - consumidoTotal), 'de ' + g(stockIni)],
     ['Consumido', g(consumidoTotal), 'en impresiones'],
-    ['Bobinas con poco stock', bajos, '100 g o menos'],
+    ['Bobinas con poco stock', bajos, umbral() + ' g o menos'],
     ['Comprado', eur(comprado), 'filamento'],
     ['Coste impresiones', eur(costeImp), 'acumulado']
   ].map(([t, v, s]) => `<div class="kpi"><small>${t}</small><b>${v}</b><span>${s}</span></div>`).join('');
@@ -431,6 +453,20 @@ function renderResumen() {
       <div class="s">${g(c.cons)}${c.metros ? ' · ' + metrosTxt(c.metros) : ''}</div></div>`).join('') + '</div>'
     : '<div class="muted">Aún no hay bobinas.</div>';
 
+  // Lista de compra: colores que hay que reponer, agrupados por material y color
+  const grupos = {};
+  bobinas.filter(b => !b.agotada && restante(b) <= umbral()).forEach(b => {
+    const k = b.material + '|' + b.color.toLowerCase();
+    grupos[k] = grupos[k] || { material: b.material, color: b.color, codigo: b.codigo_bambu, hex: colorVisual(b), n: 0 };
+    grupos[k].n++;
+  });
+  const compra = Object.values(grupos);
+  $('listaCompra').innerHTML = compra.length ? '<div class="grid">' + compra.map(c =>
+    `<div class="card"><div class="t"><span class="sw" style="background:${esc(c.hex)}"></span>${esc(c.color)}</div>
+      <div class="s">${esc(c.material)} · ${esc(c.codigo)}</div>
+      <div class="s">${c.n} bobina${c.n === 1 ? '' : 's'} bajo umbral</div></div>`).join('') + '</div>'
+    : '<div class="muted">Nada que reponer por ahora.</div>';
+
   // Consumo por mes (según la fecha de cada impresión)
   const meses = {};
   impresiones.forEach(p => {
@@ -459,22 +495,32 @@ function renderResumen() {
       <div class="s">${eur(d.coste)}</div></div>`;
   }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
 
-  const alertas = bobinas.filter(b => !b.agotada && restante(b) <= 100);
+  const alertas = bobinas.filter(b => !b.agotada && restante(b) <= umbral());
   $('alertas').innerHTML = alertas.length
     ? '<div class="grid">' + alertas.map(b => `<div class="card"><div class="t">${esc(b.id_bobina)}</div><div class="s">Quedan ${g(restante(b))}</div><span class="tag alerta">Bajo stock</span></div>`).join('') + '</div>'
     : '<div class="muted">Todo en orden.</div>';
+}
+
+function previsionDias(b) {
+  const pr = impresiones.filter(p => p.id_bobina === b.id_bobina && p.fecha);
+  if (!pr.length) return null;
+  const primera = pr.reduce((a, p) => (p.fecha < a ? p.fecha : a), pr[0].fecha);
+  const dias = Math.max(7, Math.round((Date.now() - new Date(primera).getTime()) / 86400000));
+  const ritmo = consumido(b.id_bobina) / dias;
+  return ritmo > 0 ? Math.round(restante(b) / ritmo) : null;
 }
 
 function renderBobinas() {
   $('listaBobinas').innerHTML = bobinas.length ? '<div class="grid">' + [...bobinas].reverse().map(b => {
     const r = restante(b);
     const pct = Number(b.peso_g) ? Math.max(0, Math.min(100, r / Number(b.peso_g) * 100)) : 0;
-    const bajo = r <= 100;
+    const bajo = r <= umbral();
     return `<div class="card">
       <div class="t"><span class="sw" style="background:${esc(colorVisual(b))}"></span>${esc(b.id_bobina)}</div>
       <div class="s">${esc(b.material)} · ${esc(b.color)}</div>
       <div class="s">${esc(b.formato)}${b.notas ? ' · ' + esc(b.notas) : ''}</div>
       <div class="s">${g(r)} de ${g(b.peso_g)}</div>
+      ${previsionDias(b) !== null ? `<div class="s">Previsión: ~${previsionDias(b)} días</div>` : ''}
       <div class="bar"><i style="width:${pct}%"></i></div>
       ${b.agotada ? '<span class="tag" style="background:#EEF2F2;color:var(--grey)">Agotada</span>' : `<span class="tag ${bajo ? 'alerta' : 'ok'}">${bajo ? 'Bajo stock' : 'OK'}</span>`}
       <div class="acciones"><button class="ghost" onclick="editarBobina('${b.id}')">Editar</button>
@@ -485,7 +531,16 @@ function renderBobinas() {
 }
 
 function renderImpresiones() {
-  $('listaImpresiones').innerHTML = impresiones.length ? '<div class="grid">' + impresiones.map(p => {
+  const fb = $('fBobina').value, fm = $('fMaterial').value, fe = $('fMes').value, ft = $('fTexto').value.trim().toLowerCase();
+  const lista = impresiones.filter(p => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    if (fb && p.id_bobina !== fb) return false;
+    if (fm && (!b || familia(b.material) !== fm)) return false;
+    if (fe && (p.fecha || '').slice(0, 7) !== fe) return false;
+    if (ft && !((p.nombre || '') + ' ' + (p.tipo || '')).toLowerCase().includes(ft)) return false;
+    return true;
+  });
+  $('listaImpresiones').innerHTML = lista.length ? '<div class="grid">' + lista.map(p => {
     const b = bobinas.find(x => x.id_bobina === p.id_bobina);
     const coste = b ? Number(p.gramos) * costeGramo(b) : 0;
     const col = b ? colorVisual(b) : '#cccccc';
@@ -503,9 +558,28 @@ function renderImpresiones() {
   }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
 }
 
+function nombreMes(clave) {
+  const [a, m] = clave.split('-');
+  const txt = new Date(Number(a), Number(m) - 1, 1).toLocaleString('es-ES', { month: 'long', year: 'numeric' });
+  return txt.charAt(0).toUpperCase() + txt.slice(1);
+}
+
+function renderFiltros() {
+  const poner = (id, todos, lista) => {
+    const v = $(id).value;
+    $(id).innerHTML = `<option value="">${todos}</option>` + lista.map(([val, txt]) => `<option value="${esc(val)}">${esc(txt)}</option>`).join('');
+    if (v) $(id).value = v;
+  };
+  poner('fBobina', 'Todas las bobinas', bobinas.map(b => [b.id_bobina, b.id_bobina]));
+  poner('fMaterial', 'Todos los materiales', [...new Set(bobinas.map(b => familia(b.material)))].sort().map(f => [f, f]));
+  poner('fMes', 'Todos los meses', [...new Set(impresiones.map(p => (p.fecha || '').slice(0, 7)).filter(Boolean))].sort().reverse().map(m => [m, nombreMes(m)]));
+}
+
 function renderTipos() {
   const tipos = [...new Set(impresiones.map(p => (p.tipo || '').trim()).filter(t => t !== ''))].sort((a, b) => a.localeCompare(b, 'es'));
   $('listaTipos').innerHTML = tipos.map(t => `<option value="${esc(t)}"></option>`).join('');
+  const nombres = [...new Set(impresiones.map(p => (p.nombre || '').trim()).filter(x => x !== ''))].sort((a, b) => a.localeCompare(b, 'es'));
+  $('listaNombres').innerHTML = nombres.map(t => `<option value="${esc(t)}"></option>`).join('');
 }
 
 function opcionesBobinas(actual) {
@@ -688,6 +762,13 @@ function editarBobina(id) {
 
 $('bMaterial').addEventListener('change', alCambiarMaterial);
 $('bColorSel').addEventListener('change', alElegirColor);
+$('formUmbral').addEventListener('submit', (e) => {
+  e.preventDefault();
+  localStorage.setItem('filamento_umbral', String(Math.max(0, Number($('uUmbral').value) || 0)));
+  mensaje('msgUmbral', 'Umbral guardado: ' + umbral() + ' g.');
+  render();
+});
+
 $('bColorOtro').addEventListener('input', () => {
   const tono = tonoDeNombre($('bColorOtro').value);
   if (tono) $('bHex').value = tono;
@@ -906,6 +987,63 @@ function exportarImpresiones() {
   descargarCSV('impresiones-filamento.csv', [cab, ...filas]);
 }
 
+// ---------- Importar CSV ----------
+function parsearCSV(texto) {
+  const filas = []; let fila = []; let campo = ''; let comillas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (comillas) {
+      if (c === '"' && texto[i + 1] === '"') { campo += '"'; i++; }
+      else if (c === '"') comillas = false;
+      else campo += c;
+    } else if (c === '"') comillas = true;
+    else if (c === ';') { fila.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && texto[i + 1] === '\n') i++;
+      fila.push(campo); filas.push(fila); fila = []; campo = '';
+    } else campo += c;
+  }
+  if (campo !== '' || fila.length) { fila.push(campo); filas.push(fila); }
+  return filas;
+}
+
+$('fileCSV').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const texto = (await file.text()).replace(/^\uFEFF/, '');
+    const filas = parsearCSV(texto);
+    if (filas.length < 2) throw new Error('El archivo no tiene datos.');
+    const cab = filas[0].map(c => c.trim());
+    const col = (nombre) => cab.indexOf(nombre);
+    const iF = col('Fecha'), iN = col('Nombre'), iB = col('ID bobina'), iG = col('Gramos'),
+          iM = col('Metros'), iT = col('Tipo de proyecto'), iNo = col('Notas');
+    if (iF < 0 || iB < 0 || iG < 0) throw new Error('Faltan columnas (Fecha, ID bobina o Gramos).');
+    const num = (v) => (v === undefined || v === '') ? null : Number(String(v).replace(',', '.'));
+    const existentes = new Set(impresiones.map(p => [p.fecha, p.nombre || '', p.id_bobina, Number(p.gramos)].join('|')));
+    const nuevas = []; let omitidas = 0, duplicadas = 0;
+    filas.slice(1).forEach(f => {
+      if (!f.length || f.every(x => !x)) return;
+      const idb = (f[iB] || '').trim();
+      const gramos = num(f[iG]);
+      if (!bobinas.some(b => b.id_bobina === idb) || !(gramos > 0) || !f[iF]) { omitidas++; return; }
+      const clave = [f[iF], f[iN] || '', idb, gramos].join('|');
+      if (existentes.has(clave)) { duplicadas++; return; }
+      existentes.add(clave);
+      nuevas.push({ fecha: f[iF], nombre: f[iN] || null, id_bobina: idb, gramos,
+        metros: num(f[iM]), tipo: f[iT] || null, notas: f[iNo] || null });
+    });
+    if (!nuevas.length) return mensaje('msgImport', `No hay impresiones nuevas. Duplicadas: ${duplicadas}. No válidas: ${omitidas}.`, true);
+    if (!confirm(`¿Importar ${nuevas.length} impresiones? (duplicadas omitidas: ${duplicadas}, no válidas: ${omitidas})`)) return;
+    await api('impresiones', { method: 'POST', body: JSON.stringify(nuevas) });
+    mensaje('msgImport', `Importadas ${nuevas.length} impresiones. Duplicadas omitidas: ${duplicadas}. No válidas: ${omitidas}.`);
+    await cargar();
+  } catch (err) {
+    mensaje('msgImport', 'Error al importar: ' + err.message, true);
+  }
+  e.target.value = '';
+});
+
 // ---------- Navegación y arranque ----------
 function showTab(nombre) {
   ['resumen', 'registrar', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
@@ -932,6 +1070,8 @@ window.borrarBobina = borrarBobina;
 window.alternarAgotada = alternarAgotada;
 window.editarImpresion = editarImpresion;
 window.borrarImpresion = borrarImpresion;
+['fBobina', 'fMaterial', 'fMes'].forEach(id => $(id).addEventListener('change', renderImpresiones));
+$('fTexto').addEventListener('input', renderImpresiones);
 window.repetirImpresion = repetirImpresion;
 window.exportarBobinas = exportarBobinas;
 window.exportarImpresiones = exportarImpresiones;
