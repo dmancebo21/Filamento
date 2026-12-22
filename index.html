@@ -112,6 +112,22 @@
     <div id="alertas"></div>
     <h2>Lista de compra</h2>
     <div id="listaCompra"></div>
+    <h2>Calculadora de coste</h2>
+    <form id="formCalc" onsubmit="return false">
+      <label>Bobina</label>
+      <select id="cBobina"></select>
+      <div class="row">
+        <div><label>Gramos</label><input id="cGramos" type="number" step="0.01"></div>
+        <div><label>Horas</label><input id="cHoras" type="number" min="0" step="1"></div>
+      </div>
+      <div class="row">
+        <div><label>Minutos</label><input id="cMinutos" type="number" min="0" max="59" step="1"></div>
+        <div><label>Coste por hora de impresora (€)</label><input id="cPrecioHora" type="number" step="0.01"></div>
+      </div>
+      <div class="preview" id="cResultado">Elige una bobina y escribe los gramos.</div>
+      <button class="secondary" type="button" id="cGuardarHora">Guardar coste por hora</button>
+      <div id="msgCalc" class="msg"></div>
+    </form>
     <h2>Aviso de bajo stock</h2>
     <form id="formUmbral">
       <div class="row">
@@ -224,6 +240,7 @@ const CFG_KEY = 'filamento_cfg_v2';
 let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
 let bobinas = [], impresiones = [], colores = [], ajustes = [];
 let umbralActual = 100;
+let precioHora = 0.30;
 let editandoId = null, editandoImpresionId = null;
 
 // Catálogo oficial de Bambu Lab PLA Basic: [nombre, código, color visual aproximado]
@@ -344,6 +361,8 @@ async function cargar() {
     ]);
     const u = (ajustes || []).find(a => a.clave === 'umbral');
     if (u) umbralActual = Number(u.valor) || 100;
+    const ph = (ajustes || []).find(a => a.clave === 'precio_hora');
+    if (ph) precioHora = Number(ph.valor) || 0;
     $('estado').textContent = 'Sincronizado · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   } catch (e) {
     $('estado').innerHTML = 'Error al cargar: ' + esc(e.message) + ' <button class="ghost" onclick="reconfigurar()">Cambiar conexión</button>';
@@ -384,6 +403,7 @@ function siguienteNumero(codigo) {
 // ---------- Render ----------
 function render() {
   renderFiltros();
+  renderCalc();
   renderTipos();
   renderResumen();
   renderBobinas();
@@ -968,6 +988,52 @@ async function borrarImpresion(id) {
     await cargar();
   } catch (err) { alert('Error: ' + err.message); }
 }
+
+// ---------- Calculadora de coste ----------
+function renderCalc() {
+  const v = $('cBobina').value;
+  $('cBobina').innerHTML = '<option value="">Elige una bobina…</option>' +
+    bobinas.filter(b => !b.agotada || b.id_bobina === v)
+      .map(b => `<option value="${esc(b.id_bobina)}">${esc(b.id_bobina)}</option>`).join('');
+  if (v) $('cBobina').value = v;
+  if (!$('cPrecioHora').matches(':focus')) $('cPrecioHora').value = precioHora;
+  calcular();
+}
+
+function calcular() {
+  const b = bobinas.find(x => x.id_bobina === $('cBobina').value);
+  const gr = Number($('cGramos').value) || 0;
+  const horas = (Number($('cHoras').value) || 0) + (Number($('cMinutos').value) || 0) / 60;
+  const ph = Number($('cPrecioHora').value) || 0;
+  if (!b || !gr) { $('cResultado').textContent = 'Elige una bobina y escribe los gramos.'; return; }
+  const filamento = gr * costeGramo(b);
+  const maquina = horas * ph;
+  const total = filamento + maquina;
+  $('cResultado').innerHTML =
+    `Filamento: <b>${eur(filamento)}</b><br>` +
+    `Impresora${horas ? ' (' + horas.toFixed(2).replace('.', ',') + ' h)' : ''}: <b>${eur(maquina)}</b><br>` +
+    `Total aproximado: <b style="font-size:16px">${eur(total)}</b>`;
+}
+
+['cBobina', 'cGramos', 'cHoras', 'cMinutos', 'cPrecioHora'].forEach(id => $(id).addEventListener('input', calcular));
+$('cBobina').addEventListener('change', calcular);
+
+$('cGuardarHora').addEventListener('click', async () => {
+  const nuevo = Math.max(0, Number($('cPrecioHora').value) || 0);
+  mensaje('msgCalc', 'Guardando…');
+  try {
+    await api('ajustes?on_conflict=clave', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({ clave: 'precio_hora', valor: String(nuevo) })
+    });
+    precioHora = nuevo;
+    mensaje('msgCalc', 'Coste por hora guardado: ' + eur(nuevo) + '/h. Se aplica en todos tus dispositivos.');
+    calcular();
+  } catch (err) {
+    mensaje('msgCalc', 'No se pudo guardar: ' + err.message, true);
+  }
+});
 
 // ---------- Exportar a CSV ----------
 const dec = (n) => (n === null || n === undefined || n === '') ? '' : Number(n).toFixed(2).replace('.', ',');
