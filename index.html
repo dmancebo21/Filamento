@@ -427,12 +427,23 @@ function renderSelectBobinas() {
   actualizarInfoBobina();
 }
 
+function disponible(idBobina) {
+  const b = bobinas.find(x => x.id_bobina === idBobina);
+  if (!b) return 0;
+  let d = restante(b);
+  const orig = editandoImpresionId ? impresiones.find(x => x.id === editandoImpresionId) : null;
+  if (orig && orig.id_bobina === idBobina) d += Number(orig.gramos);
+  return d;
+}
+
 function actualizarInfoBobina() {
   const b = bobinas.find(x => x.id_bobina === $('pBobina').value);
   if (!b) { $('pInfo').textContent = ''; return; }
   const gramos = Number($('pGramos').value) || 0;
-  $('pInfo').textContent = `Material: ${b.material} · Quedan ${g(restante(b))}` +
-    (gramos ? ` · Coste estimado: ${eur(gramos * costeGramo(b))}` : '');
+  const disp = disponible(b.id_bobina);
+  const texto = `Material: ${b.material} · Quedan ${g(disp)}` + (gramos ? ` · Coste estimado: ${eur(gramos * costeGramo(b))}` : '');
+  $('pInfo').innerHTML = esc(texto) + (gramos > disp
+    ? '<br><span style="color:var(--red);font-weight:600">Esta impresión supera lo que queda en la bobina.</span>' : '');
 }
 
 // ---------- Color: desplegable con el catálogo de Bambu y los colores guardados ----------
@@ -690,6 +701,9 @@ $('formImpresion').addEventListener('submit', async (e) => {
     notas: $('pNotas').value.trim() || null,
     metros: $('pMetros').value === '' ? null : Number($('pMetros').value)
   };
+  if (payload.id_bobina && payload.gramos > disponible(payload.id_bobina)) {
+    if (!confirm('Esta impresión usa ' + g(payload.gramos) + ' y solo quedan ' + g(disponible(payload.id_bobina)) + ' en la bobina. ¿Guardar igualmente?')) return;
+  }
   if (!payload.fecha) return mensaje('msgImpresion', 'Elige la fecha de la impresión.', true);
   if (!payload.id_bobina) return mensaje('msgImpresion', 'Elige la bobina.', true);
   const era = !!editandoImpresionId;
