@@ -95,6 +95,11 @@
     <div id="porColor"></div>
     <h2>Bobinas con poco stock</h2>
     <div id="alertas"></div>
+    <h2>Copia de seguridad</h2>
+    <div class="grid-forms">
+      <button class="secondary" onclick="exportarBobinas()">Exportar bobinas (CSV)</button>
+      <button class="secondary" onclick="exportarImpresiones()">Exportar impresiones (CSV)</button>
+    </div>
     <div id="estado" class="muted" style="margin-top:14px"></div>
   </section>
 
@@ -402,7 +407,8 @@ function renderImpresiones() {
       <div class="s">${g(p.gramos)}${p.metros != null ? ' · ' + metrosTxt(p.metros) : ''} · ${eur(coste)}</div>
       <div class="s">${esc(p.tipo || '')}</div>
       <div class="s">Registrada ${fechaHora(p.created_at)}</div>
-      <div class="acciones"><button class="ghost" onclick="editarImpresion('${p.id}')">Editar</button>
+      <div class="acciones"><button class="ghost" onclick="repetirImpresion('${p.id}')">Repetir</button>
+      <button class="ghost" onclick="editarImpresion('${p.id}')">Editar</button>
       <button class="ghost danger" onclick="borrarImpresion('${p.id}')">Eliminar</button></div>
     </div>`;
   }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
@@ -633,6 +639,20 @@ function cancelarEdicionImpresion() {
   actualizarInfoBobina();
 }
 
+function repetirImpresion(id) {
+  const p = impresiones.find(x => x.id === id);
+  if (!p) return;
+  cancelarEdicionImpresion();
+  $('pNombre').value = p.nombre || '';
+  $('pBobina').value = p.id_bobina;
+  $('pTipo').value = p.tipo || '';
+  $('pNotas').value = p.notas || '';
+  $('tituloImpresion').textContent = 'Nueva impresión (repetida)';
+  actualizarInfoBobina();
+  showTab('registrar');
+  $('pGramos').focus();
+}
+
 function editarImpresion(id) {
   const p = impresiones.find(x => x.id === id);
   if (!p) return;
@@ -693,6 +713,39 @@ async function borrarImpresion(id) {
   } catch (err) { alert('Error: ' + err.message); }
 }
 
+// ---------- Exportar a CSV ----------
+const dec = (n) => (n === null || n === undefined || n === '') ? '' : Number(n).toFixed(2).replace('.', ',');
+
+function descargarCSV(nombre, filas) {
+  const csv = filas.map(f => f.map(c => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportarBobinas() {
+  const cab = ['ID', 'Material', 'Formato', 'Color', 'Código Bambu', 'Fecha compra', 'Peso (g)', 'Precio (€)', 'Consumido (g)', 'Restante (g)', 'Notas'];
+  const filas = bobinas.map(b => [b.id_bobina, b.material, b.formato, b.color, b.codigo_bambu, b.fecha,
+    dec(b.peso_g), dec(b.precio), dec(consumido(b.id_bobina)), dec(restante(b)), b.notas]);
+  descargarCSV('bobinas-filamento.csv', [cab, ...filas]);
+}
+
+function exportarImpresiones() {
+  const cab = ['Fecha', 'Registrada', 'Nombre', 'ID bobina', 'Material', 'Gramos', 'Metros', 'Coste (€)', 'Tipo de proyecto', 'Notas'];
+  const filas = impresiones.map(p => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    return [p.fecha, fechaHora(p.created_at), p.nombre, p.id_bobina, b ? familia(b.material) : '',
+      dec(p.gramos), dec(p.metros), dec(b ? Number(p.gramos) * costeGramo(b) : 0), p.tipo, p.notas];
+  });
+  descargarCSV('impresiones-filamento.csv', [cab, ...filas]);
+}
+
 // ---------- Navegación y arranque ----------
 function showTab(nombre) {
   ['resumen', 'registrar', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
@@ -718,6 +771,9 @@ window.editarBobina = editarBobina;
 window.borrarBobina = borrarBobina;
 window.editarImpresion = editarImpresion;
 window.borrarImpresion = borrarImpresion;
+window.repetirImpresion = repetirImpresion;
+window.exportarBobinas = exportarBobinas;
+window.exportarImpresiones = exportarImpresiones;
 
 function arrancar() {
   if (!cfg) {
