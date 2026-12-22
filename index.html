@@ -67,6 +67,15 @@
   .acciones { flex-wrap:wrap; justify-content:flex-start; gap:2px 12px; }
   .grid .ghost { font-size:13px; }
   h2 { margin:24px 0 10px; }
+  /* Ajuste de anchos: nada se sale de su recuadro, ni en iPhone */
+  .grid { grid-template-columns:repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap:14px; }
+  .grid > * { min-width:0; }
+  .grid .card { min-width:0; overflow-wrap:anywhere; padding:12px; }
+  .card .t { overflow-wrap:anywhere; }
+  .kpis { grid-template-columns:repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap:12px; }
+  .grid-forms { grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  main { padding:18px 16px 40px; }
+  h2 { margin:30px 0 12px; }
 </style>
 </head>
 <body>
