@@ -79,6 +79,7 @@
   /* Botones de cada tarjeta en dos filas de dos: Historial/Editar y Agotada/Eliminar */
   .acciones { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:auto; padding-top:8px; }
   .acciones .ghost { margin-top:0; padding:6px 0; text-align:left; }
+  .seccion { font-size:12px; letter-spacing:.6px; text-transform:uppercase; color:var(--grey); font-weight:600; margin:30px 0 0; }
 </style>
 </head>
 <body>
@@ -119,17 +120,22 @@
   </section>
 
   <section id="tab-resumen">
+    <div id="estado" class="muted" style="font-size:12px;margin-bottom:2px"></div>
+    <div class="seccion">Vista general</div>
     <div class="kpis" id="kpis"></div>
+    <div class="seccion">Stock y compras</div>
+    <h2>Bobinas con poco stock</h2>
+    <div id="alertas"></div>
+    <h2>Lista de compra</h2>
+    <div id="listaCompra"></div>
+    <div class="seccion">Consumo</div>
     <h2>Por material</h2>
     <div id="porMaterial"></div>
     <h2>Por color</h2>
     <div id="porColor"></div>
     <h2>Por mes</h2>
     <div id="porMes"></div>
-    <h2>Bobinas con poco stock</h2>
-    <div id="alertas"></div>
-    <h2>Lista de compra</h2>
-    <div id="listaCompra"></div>
+    <div class="seccion">Herramientas</div>
     <h2>Calculadora de coste</h2>
     <form id="formCalc" onsubmit="return false">
       <label>Bobina</label>
@@ -146,6 +152,7 @@
       <button class="secondary" type="button" id="cGuardarHora">Guardar coste por hora</button>
       <div id="msgCalc" class="msg"></div>
     </form>
+    <div class="seccion">Ajustes y copia de seguridad</div>
     <h2>Aviso de bajo stock</h2>
     <form id="formUmbral">
       <div class="row">
@@ -163,7 +170,7 @@
     <input id="fileCSV" type="file" accept=".csv,text/csv">
     <div id="msgImport" class="msg"></div>
     <button class="ghost" onclick="cerrarSesionApp()">Cerrar sesión</button>
-    <div id="estado" class="muted" style="margin-top:14px"></div>
+
   </section>
 
 
