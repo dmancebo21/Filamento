@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Filamento">
+<meta name="theme-color" content="#FFFFFF">
+<title>Control de Filamento 3D</title>
+<style>
+  :root { --teal:#2FB3A6; --teal-dark:#2A8C84; --mint:#E9F8F6; --grey:#7A8A8C; --line:#E3F0EE; --red:#C24D4D; --redbg:#FCEBEB; --green:#2E8B5E; --greenbg:#E7F6EE; --bg:#F6FCFB; --card:#FFFFFF; --text:#2D3B3D; }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; background:var(--bg); color:var(--text); padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  header { background:#FFFFFF; padding:14px 18px 10px; position:sticky; top:0; z-index:5; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:19px; color:var(--teal-dark); font-weight:600; }
+  nav { display:flex; gap:6px; margin-top:10px; }
+  nav button { flex:1; background:var(--mint); color:var(--teal-dark); border:0; padding:9px 2px; border-radius:12px; font-size:13px; font-weight:500; }
+  nav button.on { background:var(--teal); color:#fff; font-weight:600; }
+  main { padding:14px; max-width:720px; margin:0 auto; }
+  h2 { font-size:15px; color:var(--teal-dark); margin:20px 0 8px; font-weight:600; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-top:3px solid #7FD8CC; border-radius:16px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .kpi small { display:block; color:var(--grey); font-size:11px; letter-spacing:.3px; text-transform:uppercase; }
+  .kpi b { display:block; font-size:21px; color:var(--teal-dark); margin-top:4px; }
+  .kpi span { font-size:12px; color:var(--grey); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .card .t { font-weight:600; color:var(--text); font-size:14px; word-break:break-all; display:flex; align-items:center; }
+  .card .s { color:var(--grey); font-size:13px; margin-top:3px; }
+  .bar { height:8px; background:var(--mint); border-radius:6px; overflow:hidden; margin-top:8px; }
+  .bar i { display:block; height:100%; background:#5CC8BB; }
+  .tag { display:inline-block; font-size:12px; padding:3px 9px; border-radius:20px; margin-top:6px; }
+  .ok { background:var(--greenbg); color:var(--green); }
+  .alerta { background:var(--redbg); color:var(--red); font-weight:600; }
+  .sw { display:inline-block; width:18px; height:18px; border-radius:50%; border:1px solid rgba(0,0,0,.15); vertical-align:middle; margin-right:8px; flex-shrink:0; }
+  .preview { background:var(--mint); border-radius:12px; padding:10px 12px; font-size:13px; color:var(--teal-dark); word-break:break-all; margin:8px 0 14px; }
+  form { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  label { display:block; font-size:13px; color:var(--grey); margin:10px 0 4px; }
+  input, select, textarea { width:100%; font-size:16px; padding:10px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--text); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button.primary { width:100%; margin-top:14px; background:var(--teal); color:#fff; border:0; padding:13px; border-radius:14px; font-size:16px; font-weight:600; box-shadow:0 2px 6px rgba(47,179,166,.25); }
+  button.secondary { width:100%; margin-top:8px; background:#fff; color:var(--teal-dark); border:1px solid var(--line); padding:11px; border-radius:14px; font-size:15px; }
+  button.ghost { background:none; border:0; color:var(--teal); font-size:13px; padding:6px 0; margin-top:6px; text-decoration:underline; }
+  button.ghost.danger { color:var(--red); }
+  .msg { font-size:13px; margin-top:10px; color:var(--green); }
+  .msg.err { color:var(--red); }
+  .muted { color:var(--grey); font-size:13px; }
+  .hide { display:none; }
+  /* Cuadrícula de tarjetas compactas */
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+  .grid .card { margin-bottom:0; padding:11px; display:flex; flex-direction:column; }
+  .grid .card .t { font-size:13px; line-height:1.3; }
+  .grid .card .s { font-size:12px; margin-top:2px; }
+  .grid .card .bar { margin-top:8px; }
+  .grid .card .tag { font-size:11px; margin-top:8px; align-self:flex-start; }
+  .acciones { margin-top:auto; padding-top:6px; display:flex; justify-content:space-between; }
+  .grid .ghost { font-size:12px; padding:4px 0; margin-top:0; }
+  .grid-forms { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; align-items:start; }
+  .grid-forms form { margin-bottom:0; }
+  .kpis { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Control de Filamento 3D</h1>
+  <nav>
+    <button data-tab="registrar" class="on">Registrar</button>
+    <button data-tab="bobinas">Bobinas</button>
+    <button data-tab="impresiones">Impresiones</button>
+    <button data-tab="resumen">Resumen</button>
+  </nav>
+</header>
+
+<main>
+  <section id="setup" class="hide">
+    <h2>Conectar con tu base de datos</h2>
+    <form id="formSetup">
+      <p class="muted">Pega la URL del proyecto y la clave anon (public) de Supabase.</p>
+      <label>URL del proyecto</label>
+      <input id="cfgUrl" placeholder="https://xxxx.supabase.co" required>
+      <label>Clave anon (public)</label>
+      <input id="cfgKey" required>
+      <button class="primary" type="submit">Guardar y empezar</button>
+    </form>
+  </section>
+
+  <section id="tab-resumen">
+    <div class="kpis" id="kpis"></div>
+    <h2>Por material</h2>
+    <div id="porMaterial"></div>
+    <h2>Por color</h2>
+    <div id="porColor"></div>
+    <h2>Bobinas con poco stock</h2>
+    <div id="alertas"></div>
+    <div id="estado" class="muted" style="margin-top:14px"></div>
+  </section>
+
+  <section id="tab-registrar" class="hide">
+    <div class="grid-forms"><div>
+    <h2 id="tituloImpresion">Nueva impresión</h2>
+    <form id="formImpresion">
+      <div class="row">
+        <div><label>Fecha</label><input id="pFecha" type="date" required></div>
+        <div><label>Gramos</label><input id="pGramos" type="number" step="0.01" required></div>
+      </div>
+      <div class="row">
+        <div><label>Metros consumidos</label><input id="pMetros" type="number" step="0.01" placeholder="Como en Bambu Studio"></div>
+        <div></div>
+      </div>
+      <div class="muted" id="pMetrosAviso"></div>
+      <label>Nombre de la impresión</label>
+      <input id="pNombre">
+      <label>Bobina</label>
+      <select id="pBobina" required></select>
+      <div class="muted" id="pInfo" style="margin-top:6px"></div>
+      <label>Tipo de proyecto</label>
+      <input id="pTipo" list="listaTipos" placeholder="Soporte para bobinas Drybox"><datalist id="listaTipos"></datalist>
+      <label>Notas</label>
+      <input id="pNotas">
+      <div class="muted" style="margin-top:10px">Se guardará con la hora en que la registras.</div>
+      <button class="primary" type="submit" id="btnImpresion">Guardar impresión</button>
+      <button class="secondary" type="button" id="pCancelar" style="display:none">Cancelar edición</button>
+      <div id="msgImpresion" class="msg"></div>
+    </form>
+    </div><div>
+    <h2 id="tituloBobina">Nueva bobina</h2>
+    <form id="formBobina">
+      <div class="row">
+        <div><label>Material</label>
+          <select id="bMaterial">
+            <option>PLA Basic</option><option>PLA Matte</option><option>PLA Silk</option>
+            <option>PETG Basic</option><option>PETG Matte</option><option>PETG Translucent</option><option>PETG HF</option><option>TPU</option><option>ABS</option><option>ASA</option>
+          </select></div>
+        <div><label>Formato</label>
+          <select id="bFormato"><option>Relleno</option><option>Con carrete</option></select></div>
+      </div>
+      <label>Color</label>
+      <select id="bColorSel" required></select>
+      <input id="bColorOtro" placeholder="Escribe el nombre del color" style="display:none;margin-top:8px">
+      <div class="row" style="margin-top:10px">
+        <div><label>Código Bambu</label><input id="bCodigo" placeholder="10101" required inputmode="numeric"></div>
+        <div><label>Color visual</label><input id="bHex" type="color" value="#cccccc" style="height:44px;padding:4px"></div>
+      </div>
+      <div class="row">
+        <div><label>Fecha de compra</label><input id="bFecha" type="date" required></div>
+        <div><label>Peso (g)</label><input id="bPeso" type="number" value="1000" required></div>
+      </div>
+      <div class="row">
+        <div><label>Precio (€)</label><input id="bPrecio" type="number" step="0.01" required></div>
+        <div></div>
+      </div>
+      <label>Notas</label>
+      <input id="bNotas" placeholder="Opcional">
+      <div class="preview" id="bPreview">Elige un color para ver el ID.</div>
+      <button class="primary" type="submit" id="btnBobina">Guardar bobina</button>
+      <button class="secondary" type="button" id="bCancelar" style="display:none">Cancelar edición</button>
+      <div id="msgBobina" class="msg"></div>
+    </form>
+    </div></div>
+  </section>
+
+  <section id="tab-bobinas" class="hide">
+    <h2>Bobinas registradas</h2>
+    <div id="listaBobinas"></div>
+  </section>
+
+  <section id="tab-impresiones" class="hide">
+    <h2>Impresiones registradas</h2>
+    <div id="listaImpresiones"></div>
+  </section>
+</main>
+
+<script>
+const CFG_KEY = 'filamento_cfg_v2';
+let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+let bobinas = [], impresiones = [], colores = [];
+let editandoId = null, editandoImpresionId = null;
+
+// Catálogo oficial de Bambu Lab PLA Basic: [nombre, código, color visual aproximado]
+const CATALOGO = {
+  'PLA Basic': [
+    ['Blanco', '10100', '#FFFFFF'], ['Beige', '10201', '#F7E6DE'], ['Oro', '10401', '#E4BD68'],
+    ['Plata', '10102', '#A6A9AA'], ['Gris', '10103', '#8E9089'], ['Gris claro', '10104', '#D1D3D5'],
+    ['Gris oscuro', '10105', '#545454'], ['Bronce', '10801', '#847D48'], ['Marrón', '10800', '#9D432C'],
+    ['Marrón cacao', '10802', '#6F5034'], ['Negro', '10101', '#000000'], ['Rojo granate', '10205', '#9D2235'],
+    ['Rojo', '10200', '#C12E1F'], ['Magenta', '10202', '#EC008C'], ['Rosa claro', '10203', '#F55A74'],
+    ['Rosa', '10204', '#F5547C'], ['Naranja', '10300', '#FF6A13'], ['Naranja calabaza', '10301', '#FF9016'],
+    ['Amarillo', '10402', '#FEC600'], ['Verde brillante', '10503', '#BECF00'], ['Verde Bambu', '10501', '#00AE42'],
+    ['Verde muérdago', '10502', '#3F8E43'], ['Azul', '10601', '#0A2989'], ['Azul grisáceo', '10602', '#5B6579'],
+    ['Azul cobalto', '10604', '#0056B8'], ['Turquesa', '10605', '#00B1B7'], ['Cian', '10603', '#0086D6'],
+    ['Morado', '10700', '#5E43B7'], ['Morado índigo', '10701', '#482960']
+  ],
+  'PLA Matte': [
+    ['Blanco marfil', '11100', '#FFFFFF'], ['Blanco hueso', '', '#CBC6B8'], ['Beige desierto', '', '#E8DBB7'],
+    ['Marrón latte', '', '#D3B7A7'], ['Caramelo', '', '#AE835B'], ['Terracota', '', '#B15533'],
+    ['Morado lila', '', '#AE96D4'], ['Rosa sakura', '', '#E8AFCF'], ['Azul hielo', '', '#A3D8E1'],
+    ['Azul cielo', '', '#56B7E6'], ['Azul marino', '', '#0078BF'], ['Azul oscuro', '', '#042F56'],
+    ['Gris ceniza', '', '#9B9EA0'], ['Gris nardo', '', '#757575'], ['Carbón', '', '#000000'],
+    ['Naranja mandarina', '', '#F99963'], ['Amarillo limón', '', '#F7D959'], ['Ciruela', '', '#950051'],
+    ['Rojo escarlata', '', '#DE4343'], ['Rojo oscuro', '', '#BB3D43'], ['Marrón oscuro', '', '#7D6556'],
+    ['Chocolate oscuro', '', '#4D3324'], ['Verde oscuro', '', '#68724D'], ['Verde hierba', '', '#61C680'],
+    ['Verde manzana', '', '#C2E189']
+  ],
+  'PETG Basic': [
+    ['Rojo', '', '#D6001C'], ['Naranja', '30301', '#FF671F'], ['Amarillo', '', '#FCE300'],
+    ['Morado', '', '#8A75D1'], ['Azul reflex', '', '#001489'], ['Azul navy', '', '#0086D6'],
+    ['Azul grisáceo', '', '#688197'], ['Amarillo girasol', '', '#FFB81C'], ['Verde', '', '#009639'],
+    ['Verde pino', '', '#034638'], ['Marrón oscuro', '', '#4F2C1D'], ['Verde brillante', '', '#97D700'],
+    ['Beige oscuro', '', '#DBC8B6'], ['Negro', '30105', '#000000'], ['Gris', '', '#7F7E83'],
+    ['Rosa fuerte', '', '#F277C6'], ['Blanco', '', '#FFFFFF']
+  ],
+  'PETG Matte': [
+    ['Negro', '', '#000000'], ['Blanco', '', '#FFFFFF'], ['Rosa claro', '', '#FABBCB'],
+    ['Violeta', '', '#A7A4E0'], ['Azul bebé', '', '#B9D9EB'], ['Verde aguacate', '', '#BCE194'],
+    ['Lima', '', '#C0DF16'], ['Gris', '', '#7F7E83']
+  ],
+  'PETG Translucent': [
+    ['Rosa translúcido', '', '#F9C1BD'], ['Morado translúcido', '', '#D6ABFF'], ['Naranja translúcido', '', '#FF911A'],
+    ['Marrón translúcido', '', '#C9A381'], ['Turquesa translúcido', '', '#77EDD7'], ['Azul claro translúcido', '', '#61B0FF'],
+    ['Oliva translúcido', '', '#748C45'], ['Gris translúcido', '', '#8E8E8E']
+  ]
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const g = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' g';
+const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fechaHora = (t) => t ? new Date(t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const metrosTxt = (m) => Number(m).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m';
+const mensaje = (id, texto, error = false) => { const m = $(id); m.textContent = texto; m.className = 'msg' + (error ? ' err' : ''); };
+
+// ---------- Base de datos ----------
+async function api(path, opts = {}) {
+  const res = await fetch(`${cfg.url}/rest/v1/${path}`, {
+    ...opts,
+    headers: {
+      apikey: cfg.key,
+      Authorization: `Bearer ${cfg.key}`,
+      'Content-Type': 'application/json',
+      Prefer: opts.prefer || 'return=representation'
+    }
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.status === 204 ? null : res.json();
+}
+
+async function cargar() {
+  $('estado').textContent = 'Sincronizando…';
+  try {
+    [bobinas, impresiones, colores] = await Promise.all([
+      api('bobinas?select=*&order=created_at.asc'),
+      api('impresiones?select=*&order=fecha.desc,created_at.desc'),
+      api('colores?select=*&order=nombre.asc')
+    ]);
+    $('estado').textContent = 'Sincronizado · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) {
+    $('estado').innerHTML = 'Error al cargar: ' + esc(e.message) + ' <button class="ghost" onclick="reconfigurar()">Cambiar conexión</button>';
+  }
+  render();
+}
+
+async function recordarColor(material, nombre, codigo, hex) {
+  try {
+    await api('colores?on_conflict=material,nombre', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({ material, nombre, codigo_bambu: codigo, hex })
+    });
+  } catch (e) { console.warn('No se pudo recordar el color:', e.message); }
+}
+
+// ---------- Cálculos ----------
+function consumido(id) {
+  return impresiones.filter(p => p.id_bobina === id).reduce((a, p) => a + Number(p.gramos), 0);
+}
+function restante(b) { return Number(b.peso_g) - consumido(b.id_bobina); }
+function costeGramo(b) { return Number(b.peso_g) ? Number(b.precio) / Number(b.peso_g) : 0; }
+function familia(material) { return material.trim().split(' ')[0].toUpperCase(); }
+
+// Mismo formato que la hoja: MATERIAL-MODELO-BL-FORMATO-COLOR-CÓDIGO-NN
+function generarId(b) {
+  const partes = b.material.trim().split(' ');
+  const mat = partes[0] || '';
+  const mod = partes.slice(1).join(' ');
+  return [mat, mod, 'BL', b.formato === 'Relleno' ? 'R' : 'C', b.color, b.codigo_bambu, String(b.numero_orden).padStart(2, '0')]
+    .map(x => String(x).toUpperCase().trim()).filter(x => x !== '').join('-');
+}
+function siguienteNumero(codigo) {
+  return bobinas.filter(b => b.codigo_bambu === codigo && b.id !== editandoId).length + 1;
+}
+
+// ---------- Render ----------
+function render() {
+  renderTipos();
+  renderResumen();
+  renderBobinas();
+  renderImpresiones();
+  renderSelectBobinas();
+  renderColorOpciones();
+}
+
+function renderResumen() {
+  const stockIni = bobinas.reduce((a, b) => a + Number(b.peso_g), 0);
+  const consumidoTotal = impresiones.reduce((a, p) => a + Number(p.gramos), 0);
+  const comprado = bobinas.reduce((a, b) => a + Number(b.precio), 0);
+  const costeImp = impresiones.reduce((a, p) => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    return a + (b ? Number(p.gramos) * costeGramo(b) : 0);
+  }, 0);
+  const bajos = bobinas.filter(b => restante(b) <= 100).length;
+
+  $('kpis').innerHTML = [
+    ['Bobinas', bobinas.length, 'registradas'],
+    ['Stock restante', g(stockIni - consumidoTotal), 'de ' + g(stockIni)],
+    ['Consumido', g(consumidoTotal), 'en impresiones'],
+    ['Bobinas con poco stock', bajos, '100 g o menos'],
+    ['Comprado', eur(comprado), 'filamento'],
+    ['Coste impresiones', eur(costeImp), 'acumulado']
+  ].map(([t, v, s]) => `<div class="kpi"><small>${t}</small><b>${v}</b><span>${s}</span></div>`).join('');
+
+  const fams = {};
+  bobinas.forEach(b => {
+    const f = familia(b.material);
+    fams[f] = fams[f] || { n: 0, ini: 0, cons: 0, coste: 0, metros: 0 };
+    fams[f].n++; fams[f].ini += Number(b.peso_g);
+  });
+  impresiones.forEach(p => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    if (!b) return;
+    const f = familia(b.material);
+    fams[f].cons += Number(p.gramos);
+    fams[f].coste += Number(p.gramos) * costeGramo(b);
+    fams[f].metros += Number(p.metros || 0);
+  });
+  const filas = Object.entries(fams);
+  $('porMaterial').innerHTML = filas.length ? '<div class="grid">' + filas.map(([f, d]) => {
+    const pct = d.ini ? Math.min(100, d.cons / d.ini * 100) : 0;
+    return `<div class="card"><div class="t">${esc(f)}</div>
+      <div class="s">${d.n} bobina${d.n === 1 ? '' : 's'}</div>
+      <div class="s">Consumido ${g(d.cons)}${d.metros ? ' · ' + metrosTxt(d.metros) : ''} de ${g(d.ini)}</div>
+      <div class="s">${eur(d.coste)}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+  }).join('') + '</div>' : '<div class="muted">Aún no hay bobinas.</div>';
+
+  // Consumo por color (material + color), con el tono de la bobina
+  const porColor = {};
+  bobinas.forEach(b => {
+    const clave = familia(b.material) + '|' + b.color.toLowerCase();
+    porColor[clave] = porColor[clave] || { material: familia(b.material), color: b.color, hex: colorVisual(b), n: 0, cons: 0, metros: 0 };
+    porColor[clave].n++;
+  });
+  impresiones.forEach(p => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    if (!b) return;
+    const d = porColor[familia(b.material) + '|' + b.color.toLowerCase()];
+    d.cons += Number(p.gramos);
+    d.metros += Number(p.metros || 0);
+  });
+  const colorFilas = Object.values(porColor);
+  $('porColor').innerHTML = colorFilas.length ? '<div class="grid">' + colorFilas.map(c =>
+    `<div class="card"><div class="t"><span class="sw" style="background:${esc(c.hex)}"></span>${esc(c.color)}</div>
+      <div class="s">${esc(c.material)} · ${c.n} bobina${c.n === 1 ? '' : 's'}</div>
+      <div class="s">${g(c.cons)}${c.metros ? ' · ' + metrosTxt(c.metros) : ''}</div></div>`).join('') + '</div>'
+    : '<div class="muted">Aún no hay bobinas.</div>';
+
+  const alertas = bobinas.filter(b => restante(b) <= 100);
+  $('alertas').innerHTML = alertas.length
+    ? '<div class="grid">' + alertas.map(b => `<div class="card"><div class="t">${esc(b.id_bobina)}</div><div class="s">Quedan ${g(restante(b))}</div><span class="tag alerta">Bajo stock</span></div>`).join('') + '</div>'
+    : '<div class="muted">Todo en orden.</div>';
+}
+
+function renderBobinas() {
+  $('listaBobinas').innerHTML = bobinas.length ? '<div class="grid">' + [...bobinas].reverse().map(b => {
+    const r = restante(b);
+    const pct = Number(b.peso_g) ? Math.max(0, Math.min(100, r / Number(b.peso_g) * 100)) : 0;
+    const bajo = r <= 100;
+    return `<div class="card">
+      <div class="t"><span class="sw" style="background:${esc(colorVisual(b))}"></span>${esc(b.id_bobina)}</div>
+      <div class="s">${esc(b.material)} · ${esc(b.color)}</div>
+      <div class="s">${esc(b.formato)}${b.notas ? ' · ' + esc(b.notas) : ''}</div>
+      <div class="s">${g(r)} de ${g(b.peso_g)}</div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <span class="tag ${bajo ? 'alerta' : 'ok'}">${bajo ? 'Bajo stock' : 'OK'}</span>
+      <div class="acciones"><button class="ghost" onclick="editarBobina('${b.id}')">Editar</button>
+      <button class="ghost danger" onclick="borrarBobina('${b.id}')">Eliminar</button></div>
+    </div>`;
+  }).join('') + '</div>' : '<div class="muted">Aún no hay bobinas.</div>';
+}
+
+function renderImpresiones() {
+  $('listaImpresiones').innerHTML = impresiones.length ? '<div class="grid">' + impresiones.map(p => {
+    const b = bobinas.find(x => x.id_bobina === p.id_bobina);
+    const coste = b ? Number(p.gramos) * costeGramo(b) : 0;
+    const col = b ? colorVisual(b) : '#cccccc';
+    return `<div class="card">
+      <div class="t"><span class="sw" style="background:${esc(col)}"></span>${esc(p.nombre) || '(sin nombre)'}</div>
+      <div class="s">${esc(p.fecha)}</div>
+      <div class="s">${g(p.gramos)}${p.metros != null ? ' · ' + metrosTxt(p.metros) : ''} · ${eur(coste)}</div>
+      <div class="s">${esc(p.tipo || '')}</div>
+      <div class="s">Registrada ${fechaHora(p.created_at)}</div>
+      <div class="acciones"><button class="ghost" onclick="editarImpresion('${p.id}')">Editar</button>
+      <button class="ghost danger" onclick="borrarImpresion('${p.id}')">Eliminar</button></div>
+    </div>`;
+  }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
+}
+
+function renderTipos() {
+  const tipos = [...new Set(impresiones.map(p => (p.tipo || '').trim()).filter(t => t !== ''))].sort((a, b) => a.localeCompare(b, 'es'));
+  $('listaTipos').innerHTML = tipos.map(t => `<option value="${esc(t)}"></option>`).join('');
+}
+
+function renderSelectBobinas() {
+  const actual = $('pBobina').value;
+  $('pBobina').innerHTML = '<option value="">Elige una bobina…</option>' + bobinas.map(b =>
+    `<option value="${esc(b.id_bobina)}">${esc(b.id_bobina)} (${g(restante(b))})</option>`).join('');
+  if (actual) $('pBobina').value = actual;
+  actualizarInfoBobina();
+}
+
+function actualizarInfoBobina() {
+  const b = bobinas.find(x => x.id_bobina === $('pBobina').value);
+  if (!b) { $('pInfo').textContent = ''; return; }
+  const gramos = Number($('pGramos').value) || 0;
+  $('pInfo').textContent = `Material: ${b.material} · Quedan ${g(restante(b))}` +
+    (gramos ? ` · Coste estimado: ${eur(gramos * costeGramo(b))}` : '');
+}
+
+// ---------- Color: desplegable con el catálogo de Bambu y los colores guardados ----------
+const OTRO = '__otro__';
+
+// Tono aproximado según palabras del nombre (respaldo cuando el color no tiene tono guardado)
+const TONOS = {
+  negro: '#000000', blanco: '#FFFFFF', gris: '#8E9089', plata: '#A6A9AA', rojo: '#C12E1F', granate: '#9D2235',
+  rosa: '#F5547C', magenta: '#EC008C', naranja: '#FF6A13', amarillo: '#FEC600', oro: '#E4BD68', verde: '#00AE42',
+  azul: '#0A2989', cian: '#0086D6', turquesa: '#00B1B7', morado: '#5E43B7', violeta: '#A7A4E0', lila: '#AE96D4',
+  marron: '#9D432C', beige: '#F7E6DE', bronce: '#847D48', cacao: '#6F5034', lima: '#C0DF16', cobalto: '#0056B8'
+};
+function tonoDeNombre(nombre) {
+  const n = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const claves = Object.keys(TONOS).filter(k => n.includes(k)).sort((a, b) => b.length - a.length);
+  return claves.length ? TONOS[claves[0]] : null;
+}
+function tonoPara(nombre, hex) {
+  if (hex && hex !== '#cccccc') return hex;
+  return tonoDeNombre(nombre) || hex || '#cccccc';
+}
+
+function opcionesColor(material) {
+  // Lo guardado (código y tono que has indicado tú) tiene prioridad sobre el catálogo
+  const memoria = colores.filter(c => c.material === material);
+  const lista = (CATALOGO[material] || []).map(([nombre, codigo, hex]) => {
+    const m = memoria.find(c => c.nombre.toLowerCase() === nombre.toLowerCase());
+    return {
+      nombre,
+      codigo: (m && m.codigo_bambu) || codigo,
+      hex: (m && m.hex && m.hex !== '#cccccc') ? m.hex : hex
+    };
+  });
+  memoria.forEach(c => {
+    if (!lista.some(x => x.nombre.toLowerCase() === c.nombre.toLowerCase())) {
+      lista.push({ nombre: c.nombre, codigo: c.codigo_bambu, hex: c.hex || '#cccccc' });
+    }
+  });
+  return lista;
+}
+
+// Tono a mostrar: el que guardaste en la bobina si lo elegiste tú; si no, el del catálogo o el del nombre
+function colorVisual(b) {
+  if (b.hex && b.hex !== '#cccccc') return b.hex;
+  const o = opcionesColor(b.material).find(x => x.nombre.toLowerCase() === String(b.color).toLowerCase());
+  return (o && o.hex) || tonoDeNombre(b.color) || '#cccccc';
+}
+
+function renderColorOpciones(seleccion) {
+  const material = $('bMaterial').value;
+  const actual = seleccion !== undefined ? seleccion : $('bColorSel').value;
+  const opciones = opcionesColor(material);
+  $('bColorSel').innerHTML = '<option value="">Elige un color…</option>' +
+    opciones.map(o => `<option value="${esc(o.nombre)}">${esc(o.nombre)}${o.codigo ? ' · ' + esc(o.codigo) : ''}</option>`).join('') +
+    `<option value="${OTRO}">Otro color…</option>`;
+  if (actual && [...$('bColorSel').options].some(o => o.value === actual)) $('bColorSel').value = actual;
+}
+
+function colorElegido() {
+  return $('bColorSel').value === OTRO ? $('bColorOtro').value.trim() : $('bColorSel').value;
+}
+
+function alElegirColor() {
+  const sel = $('bColorSel').value;
+  $('bColorOtro').style.display = sel === OTRO ? '' : 'none';
+  if (sel === OTRO || !sel) { previewBobina(); return; }
+  const o = opcionesColor($('bMaterial').value).find(x => x.nombre === sel);
+  if (o) { if (o.codigo) $('bCodigo').value = o.codigo; $('bHex').value = tonoPara(o.nombre, o.hex); }
+  previewBobina();
+}
+
+function alCambiarMaterial() {
+  // Al cambiar de material, el código anterior ya no vale: se vacía y se elige de nuevo
+  $('bCodigo').value = '';
+  renderColorOpciones('');
+  alElegirColor();
+}
+
+// ---------- Formulario de bobina ----------
+function previewBobina() {
+  const color = colorElegido();
+  const codigo = $('bCodigo').value.trim();
+  const b = {
+    material: $('bMaterial').value,
+    formato: $('bFormato').value,
+    color, codigo_bambu: codigo,
+    numero_orden: siguienteNumero(codigo)
+  };
+  $('bPreview').textContent = color && codigo
+    ? 'ID: ' + generarId(b) + '  (nº de orden ' + b.numero_orden + ')'
+    : 'Elige un color para ver el ID.';
+}
+
+function cancelarEdicionBobina() {
+  editandoId = null;
+  $('formBobina').reset();
+  $('bFecha').value = hoy();
+  $('bPeso').value = 1000;
+  $('bColorOtro').style.display = 'none';
+  $('tituloBobina').textContent = 'Nueva bobina';
+  $('btnBobina').textContent = 'Guardar bobina';
+  $('bCancelar').style.display = 'none';
+  mensaje('msgBobina', '');
+  renderColorOpciones('');
+  previewBobina();
+}
+
+function editarBobina(id) {
+  const b = bobinas.find(x => x.id === id);
+  if (!b) return;
+  editandoId = id;
+  $('bMaterial').value = b.material;
+  $('bFormato').value = b.formato;
+  renderColorOpciones(b.color);
+  if (![...$('bColorSel').options].some(o => o.value === b.color)) {
+    $('bColorSel').innerHTML += `<option value="${esc(b.color)}">${esc(b.color)}</option>`;
+    $('bColorSel').value = b.color;
+  }
+  $('bCodigo').value = b.codigo_bambu;
+  $('bHex').value = colorVisual(b);
+  $('bFecha').value = b.fecha || '';
+  $('bPeso').value = b.peso_g;
+  $('bPrecio').value = b.precio;
+  $('bNotas').value = b.notas || '';
+  $('tituloBobina').textContent = 'Editar bobina';
+  $('btnBobina').textContent = 'Guardar cambios';
+  $('bCancelar').style.display = '';
+  $('bColorOtro').style.display = 'none';
+  previewBobina();
+  showTab('registrar');
+}
+
+$('bMaterial').addEventListener('change', alCambiarMaterial);
+$('bColorSel').addEventListener('change', alElegirColor);
+$('bColorOtro').addEventListener('input', () => {
+  const tono = tonoDeNombre($('bColorOtro').value);
+  if (tono) $('bHex').value = tono;
+  previewBobina();
+});
+$('bCodigo').addEventListener('input', previewBobina);
+$('bFormato').addEventListener('change', previewBobina);
+$('bCancelar').addEventListener('click', cancelarEdicionBobina);
+
+$('formBobina').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const color = colorElegido();
+  if (!color) return mensaje('msgBobina', 'Elige un color.', true);
+  if (!$('bFecha').value) return mensaje('msgBobina', 'Elige la fecha de compra antes de guardar.', true);
+  const codigo = $('bCodigo').value.trim();
+  const original = editandoId ? bobinas.find(x => x.id === editandoId) : null;
+  const base = {
+    material: $('bMaterial').value,
+    formato: $('bFormato').value,
+    color,
+    codigo_bambu: codigo,
+    numero_orden: original && codigo === original.codigo_bambu ? original.numero_orden : siguienteNumero(codigo)
+  };
+  const payload = {
+    ...base,
+    id_bobina: generarId(base),
+    notas: $('bNotas').value.trim() || null,
+    hex: $('bHex').value,
+    fecha: $('bFecha').value,
+    peso_g: Number($('bPeso').value),
+    precio: Number($('bPrecio').value)
+  };
+  mensaje('msgBobina', 'Guardando…');
+  try {
+    if (original) await api('bobinas?id=eq.' + original.id, { method: 'PATCH', body: JSON.stringify(payload), prefer: 'return=minimal' });
+    else await api('bobinas', { method: 'POST', body: JSON.stringify(payload) });
+    await recordarColor(base.material, color, codigo, payload.hex);
+    const id = payload.id_bobina;
+    cancelarEdicionBobina();
+    mensaje('msgBobina', (original ? 'Cambios guardados: ' : 'Bobina guardada: ') + id);
+    await cargar();
+  } catch (err) {
+    mensaje('msgBobina', 'No se pudo guardar: ' + err.message, true);
+  }
+});
+
+async function borrarBobina(id) {
+  const b = bobinas.find(x => x.id === id);
+  if (!b) return;
+  if (impresiones.some(p => p.id_bobina === b.id_bobina)) {
+    alert('Esta bobina tiene impresiones registradas. Elimina antes esas impresiones o cámbialas a otra bobina.');
+    return;
+  }
+  if (!confirm('¿Eliminar la bobina ' + b.id_bobina + '?')) return;
+  try {
+    await api('bobinas?id=eq.' + id, { method: 'DELETE', prefer: 'return=minimal' });
+    await cargar();
+  } catch (err) { alert('Error: ' + err.message); }
+}
+
+// ---------- Formulario de impresión ----------
+function cancelarEdicionImpresion() {
+  editandoImpresionId = null;
+  $('formImpresion').reset();
+  $('pFecha').value = hoy();
+  $('tituloImpresion').textContent = 'Nueva impresión';
+  $('btnImpresion').textContent = 'Guardar impresión';
+  $('pCancelar').style.display = 'none';
+  mensaje('msgImpresion', '');
+  actualizarInfoBobina();
+}
+
+function editarImpresion(id) {
+  const p = impresiones.find(x => x.id === id);
+  if (!p) return;
+  editandoImpresionId = id;
+  $('pFecha').value = p.fecha || '';
+  $('pNombre').value = p.nombre || '';
+  $('pBobina').value = p.id_bobina;
+  $('pGramos').value = p.gramos;
+  $('pTipo').value = p.tipo || '';
+  $('pMetros').value = p.metros ?? '';
+  $('pNotas').value = p.notas || '';
+  $('tituloImpresion').textContent = 'Editar impresión';
+  $('btnImpresion').textContent = 'Guardar cambios';
+  $('pCancelar').style.display = '';
+  actualizarInfoBobina();
+  showTab('registrar');
+}
+
+$('pBobina').addEventListener('change', actualizarInfoBobina);
+$('pGramos').addEventListener('input', actualizarInfoBobina);
+$('pGramos').addEventListener('input', () => {
+  const gr = Number($('pGramos').value) || 0;
+  $('pMetrosAviso').textContent = gr && $('pMetros').value === '' ? 'Aprox. ' + metrosTxt(gr / 2.98) + ' (PLA 1,75 mm). Pon los metros reales de Bambu Studio si los tienes.' : '';
+});
+$('pCancelar').addEventListener('click', cancelarEdicionImpresion);
+
+$('formImpresion').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    fecha: $('pFecha').value || null,
+    nombre: $('pNombre').value.trim() || null,
+    id_bobina: $('pBobina').value,
+    gramos: Number($('pGramos').value),
+    tipo: $('pTipo').value.trim() || null,
+    notas: $('pNotas').value.trim() || null,
+    metros: $('pMetros').value === '' ? null : Number($('pMetros').value)
+  };
+  if (!payload.fecha) return mensaje('msgImpresion', 'Elige la fecha de la impresión.', true);
+  if (!payload.id_bobina) return mensaje('msgImpresion', 'Elige la bobina.', true);
+  const era = !!editandoImpresionId;
+  mensaje('msgImpresion', 'Guardando…');
+  try {
+    if (era) await api('impresiones?id=eq.' + editandoImpresionId, { method: 'PATCH', body: JSON.stringify(payload), prefer: 'return=minimal' });
+    else await api('impresiones', { method: 'POST', body: JSON.stringify(payload) });
+    cancelarEdicionImpresion();
+    mensaje('msgImpresion', era ? 'Impresión actualizada.' : 'Impresión guardada.');
+    await cargar();
+  } catch (err) {
+    mensaje('msgImpresion', 'No se pudo guardar: ' + err.message, true);
+  }
+});
+
+async function borrarImpresion(id) {
+  if (!confirm('¿Eliminar esta impresión?')) return;
+  try {
+    await api('impresiones?id=eq.' + id, { method: 'DELETE', prefer: 'return=minimal' });
+    await cargar();
+  } catch (err) { alert('Error: ' + err.message); }
+}
+
+// ---------- Navegación y arranque ----------
+function showTab(nombre) {
+  ['resumen', 'registrar', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === nombre));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
+
+$('formSetup').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('cfgUrl').value.trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+  cfg = { url, key: $('cfgKey').value.trim() };
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  arrancar();
+});
+
+function reconfigurar() {
+  localStorage.removeItem(CFG_KEY);
+  location.reload();
+}
+window.reconfigurar = reconfigurar;
+window.editarBobina = editarBobina;
+window.borrarBobina = borrarBobina;
+window.editarImpresion = editarImpresion;
+window.borrarImpresion = borrarImpresion;
+
+function arrancar() {
+  if (!cfg) {
+    document.querySelectorAll('main > section').forEach(s => s.classList.add('hide'));
+    $('setup').classList.remove('hide');
+    return;
+  }
+  $('setup').classList.add('hide');
+  showTab('registrar');
+  $('bFecha').value = hoy();
+  $('pFecha').value = hoy();
+  $('bPeso').value = 1000;
+  renderColorOpciones('');
+  previewBobina();
+  cargar();
+}
+
+arrancar();
+</script>
+</body>
+</html>
