@@ -80,6 +80,16 @@
   .acciones { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:auto; padding-top:8px; }
   .acciones .ghost { margin-top:0; padding:6px 0; text-align:left; }
   .seccion { font-size:12px; letter-spacing:.6px; text-transform:uppercase; color:var(--grey); font-weight:600; margin:30px 0 0; }
+  .segmentos { display:flex; gap:6px; margin:4px 0 10px; }
+  .segmentos button { flex:1; background:var(--mint); color:var(--teal-dark); border:0; padding:9px 4px; border-radius:12px; font-size:13px; font-weight:500; }
+  .segmentos button.on { background:var(--teal); color:#fff; font-weight:600; }
+  .donut { width:92px; height:92px; border-radius:50%; position:relative; flex-shrink:0; }
+  .donut::after { content:''; position:absolute; inset:16px; background:#fff; border-radius:50%; }
+  .fila-stock { display:flex; justify-content:space-between; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--line); }
+  .fila-stock:last-child { border-bottom:0; }
+  .fila-stock b { color:var(--teal-dark); font-size:15px; }
+  .seccion { border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .resumen-grande { font-size:26px; font-weight:700; color:var(--teal-dark); }
 </style>
 </head>
 <body>
@@ -123,18 +133,22 @@
     <div id="estado" class="muted" style="font-size:12px;margin-bottom:2px"></div>
     <div class="seccion">Vista general</div>
     <div class="kpis" id="kpis"></div>
+    <div class="card" id="donutCard" style="display:flex;gap:16px;align-items:center;margin-top:12px"></div>
+    <div class="card" id="stockMat" style="margin-top:10px"></div>
     <div class="seccion">Stock y compras</div>
     <h2>Bobinas con poco stock</h2>
     <div id="alertas"></div>
     <h2>Lista de compra</h2>
     <div id="listaCompra"></div>
     <div class="seccion">Consumo</div>
-    <h2>Por material</h2>
+    <div class="segmentos" id="segConsumo">
+      <button type="button" class="on" data-sub="porMaterial">Material</button>
+      <button type="button" data-sub="porColor">Color</button>
+      <button type="button" data-sub="porMes">Mes</button>
+    </div>
     <div id="porMaterial"></div>
-    <h2>Por color</h2>
-    <div id="porColor"></div>
-    <h2>Por mes</h2>
-    <div id="porMes"></div>
+    <div id="porColor" class="hide"></div>
+    <div id="porMes" class="hide"></div>
     <div class="seccion">Herramientas</div>
     <h2>Calculadora de coste</h2>
     <form id="formCalc" onsubmit="return false">
@@ -558,6 +572,24 @@ function renderResumen() {
       <div class="s">${eur(d.coste)}</div></div>`;
   }).join('') + '</div>' : '<div class="muted">Aún no hay impresiones.</div>';
 
+  // Donut: porcentaje de filamento consumido
+  const pctCons = stockIni ? Math.min(100, consumidoTotal / stockIni * 100) : 0;
+  $('donutCard').innerHTML = `<div class="donut" style="background:conic-gradient(#2FB3A6 ${pctCons * 3.6}deg, #E6F3F1 0)"></div>
+    <div><div class="resumen-grande">${pctCons.toFixed(1).replace('.', ',')} %</div>
+    <div class="muted">del filamento comprado ya se ha consumido</div>
+    <div class="muted" style="margin-top:4px">${g(consumidoTotal)} de ${g(stockIni)}</div></div>`;
+
+  // Stock restante por material (lista compacta)
+  const stockPorMat = {};
+  bobinas.forEach(b => {
+    const f = familia(b.material);
+    stockPorMat[f] = (stockPorMat[f] || 0) + restante(b);
+  });
+  const mats = Object.entries(stockPorMat);
+  $('stockMat').innerHTML = '<div class="t" style="margin-bottom:4px">Stock restante por material</div>' +
+    (mats.length ? mats.map(([f, r]) => `<div class="fila-stock"><span>${esc(f)}</span><b>${g(r)}</b></div>`).join('')
+      : '<div class="muted">Aún no hay bobinas.</div>');
+
   const alertas = bobinas.filter(b => !b.agotada && restante(b) <= umbral());
   $('alertas').innerHTML = alertas.length
     ? '<div class="grid">' + alertas.map(b => `<div class="card"><div class="t">${esc(b.id_bobina)}</div><div class="s">Quedan ${g(restante(b))}</div><span class="tag alerta">Bajo stock</span></div>`).join('') + '</div>'
@@ -605,6 +637,11 @@ function previsionDias(b) {
   const ritmo = consumido(b.id_bobina) / dias;
   return ritmo > 0 ? Math.round(restante(b) / ritmo) : null;
 }
+
+document.querySelectorAll('#segConsumo button').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('#segConsumo button').forEach(x => x.classList.toggle('on', x === btn));
+  ['porMaterial', 'porColor', 'porMes'].forEach(id => $(id).classList.toggle('hide', id !== btn.dataset.sub));
+}));
 
 function renderBobinas() {
   $('listaBobinas').innerHTML = bobinas.length ? '<div class="grid">' + bobinasOrdenadas().map(b => {
