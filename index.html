@@ -125,6 +125,8 @@
       <input id="pTipo" list="listaTipos" placeholder="Soporte para bobinas Drybox"><datalist id="listaTipos"></datalist>
       <label>Notas</label>
       <input id="pNotas">
+      <div id="extraBobinas"></div>
+      <button class="secondary" type="button" id="pAnadir" onclick="añadirLineaBobina()">+ Añadir otra bobina</button>
       <div class="muted" style="margin-top:10px">Se guardará con la hora en que la registras.</div>
       <button class="primary" type="submit" id="btnImpresion">Guardar impresión</button>
       <button class="secondary" type="button" id="pCancelar" style="display:none">Cancelar edición</button>
@@ -420,14 +422,33 @@ function renderTipos() {
   $('listaTipos').innerHTML = tipos.map(t => `<option value="${esc(t)}"></option>`).join('');
 }
 
-function renderSelectBobinas() {
-  const actual = $('pBobina').value;
+function opcionesBobinas(actual) {
   const enEdicion = editandoImpresionId ? impresiones.find(p => p.id === editandoImpresionId) : null;
   const visibles = bobinas.filter(b => !b.agotada || b.id_bobina === actual || (enEdicion && enEdicion.id_bobina === b.id_bobina));
-  $('pBobina').innerHTML = '<option value="">Elige una bobina…</option>' + visibles.map(b =>
+  return '<option value="">Elige una bobina…</option>' + visibles.map(b =>
     `<option value="${esc(b.id_bobina)}">${esc(b.id_bobina)} (${g(restante(b))})</option>`).join('');
+}
+
+function renderSelectBobinas() {
+  const actual = $('pBobina').value;
+  $('pBobina').innerHTML = opcionesBobinas(actual);
   if (actual) $('pBobina').value = actual;
   actualizarInfoBobina();
+}
+
+function añadirLineaBobina() {
+  const div = document.createElement('div');
+  div.className = 'linea-extra';
+  div.innerHTML = `
+    <div class="row" style="margin-top:10px">
+      <div><label>Otra bobina</label><select class="xBobina">${opcionesBobinas('')}</select></div>
+      <div><label>Gramos</label><input class="xGramos" type="number" step="0.01"></div>
+    </div>
+    <div class="row">
+      <div><label>Metros</label><input class="xMetros" type="number" step="0.01"></div>
+      <div style="display:flex;align-items:flex-end"><button class="ghost danger" type="button" onclick="this.closest('.linea-extra').remove()">Quitar</button></div>
+    </div>`;
+  $('extraBobinas').appendChild(div);
 }
 
 function disponible(idBobina) {
@@ -658,6 +679,8 @@ function cancelarEdicionImpresion() {
   $('tituloImpresion').textContent = 'Nueva impresión';
   $('btnImpresion').textContent = 'Guardar impresión';
   $('pCancelar').style.display = 'none';
+  $('extraBobinas').innerHTML = '';
+  $('pAnadir').style.display = '';
   mensaje('msgImpresion', '');
   actualizarInfoBobina();
 }
@@ -680,6 +703,9 @@ function editarImpresion(id) {
   const p = impresiones.find(x => x.id === id);
   if (!p) return;
   editandoImpresionId = id;
+  renderSelectBobinas();
+  $('extraBobinas').innerHTML = '';
+  $('pAnadir').style.display = 'none';
   $('pFecha').value = p.fecha || '';
   $('pNombre').value = p.nombre || '';
   $('pBobina').value = p.id_bobina;
@@ -704,27 +730,44 @@ $('pCancelar').addEventListener('click', cancelarEdicionImpresion);
 
 $('formImpresion').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const payload = {
+  const comun = {
     fecha: $('pFecha').value || null,
     nombre: $('pNombre').value.trim() || null,
-    id_bobina: $('pBobina').value,
-    gramos: Number($('pGramos').value),
     tipo: $('pTipo').value.trim() || null,
-    notas: $('pNotas').value.trim() || null,
-    metros: $('pMetros').value === '' ? null : Number($('pMetros').value)
+    notas: $('pNotas').value.trim() || null
   };
-  if (payload.id_bobina && payload.gramos > disponible(payload.id_bobina)) {
-    if (!confirm('Esta impresión usa ' + g(payload.gramos) + ' y solo quedan ' + g(disponible(payload.id_bobina)) + ' en la bobina. ¿Guardar igualmente?')) return;
+  const lineas = [{ id_bobina: $('pBobina').value, gramos: Number($('pGramos').value),
+    metros: $('pMetros').value === '' ? null : Number($('pMetros').value) }];
+  if (!editandoImpresionId) {
+    document.querySelectorAll('.linea-extra').forEach(d => {
+      const idb = d.querySelector('.xBobina').value;
+      const gr = d.querySelector('.xGramos').value;
+      const mt = d.querySelector('.xMetros').value;
+      if (idb || gr) lineas.push({ id_bobina: idb, gramos: Number(gr), metros: mt === '' ? null : Number(mt) });
+    });
   }
-  if (!payload.fecha) return mensaje('msgImpresion', 'Elige la fecha de la impresión.', true);
-  if (!payload.id_bobina) return mensaje('msgImpresion', 'Elige la bobina.', true);
+  if (!comun.fecha) return mensaje('msgImpresion', 'Elige la fecha de la impresión.', true);
+  if (lineas.some(l => !l.id_bobina)) return mensaje('msgImpresion', 'Elige la bobina de cada línea.', true);
+  if (lineas.some(l => !(l.gramos > 0))) return mensaje('msgImpresion', 'Escribe los gramos de cada bobina.', true);
+
+  // Aviso si una misma bobina no tiene filamento suficiente para el total de la impresión
+  const totales = {};
+  lineas.forEach(l => { totales[l.id_bobina] = (totales[l.id_bobina] || 0) + l.gramos; });
+  for (const [idb, total] of Object.entries(totales)) {
+    if (total > disponible(idb)) {
+      if (!confirm(`La bobina ${idb} solo tiene ${g(disponible(idb))} y esta impresión usa ${g(total)}. ¿Guardar igualmente?`)) return;
+    }
+  }
+
   const era = !!editandoImpresionId;
+  const payloads = lineas.map(l => ({ ...comun, ...l }));
   mensaje('msgImpresion', 'Guardando…');
   try {
-    if (era) await api('impresiones?id=eq.' + editandoImpresionId, { method: 'PATCH', body: JSON.stringify(payload), prefer: 'return=minimal' });
-    else await api('impresiones', { method: 'POST', body: JSON.stringify(payload) });
+    if (era) await api('impresiones?id=eq.' + editandoImpresionId, { method: 'PATCH', body: JSON.stringify(payloads[0]), prefer: 'return=minimal' });
+    else await api('impresiones', { method: 'POST', body: JSON.stringify(payloads) });
     cancelarEdicionImpresion();
-    mensaje('msgImpresion', era ? 'Impresión actualizada.' : 'Impresión guardada.');
+    mensaje('msgImpresion', era ? 'Impresión actualizada.'
+      : (payloads.length > 1 ? `Impresión guardada en ${payloads.length} bobinas.` : 'Impresión guardada.'));
     await cargar();
   } catch (err) {
     mensaje('msgImpresion', 'No se pudo guardar: ' + err.message, true);
