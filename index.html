@@ -90,6 +90,27 @@
   .fila-stock b { color:var(--teal-dark); font-size:15px; }
   .seccion { border-bottom:1px solid var(--line); padding-bottom:6px; }
   .resumen-grande { font-size:26px; font-weight:700; color:var(--teal-dark); }
+  /* Un color distinto para cada pestaña */
+  :root { --acento:#2FB3A6; --acento-suave:#E9F8F6; }
+  body[data-tab="bobinas"] { --acento:#2FB3A6; --acento-suave:#E9F8F6; }
+  body[data-tab="impresiones"] { --acento:#E8805A; --acento-suave:#FDEEE7; }
+  body[data-tab="resumen"] { --acento:#5B8DEF; --acento-suave:#EAF1FD; }
+  body { transition: background .2s; }
+  header { border-bottom:3px solid var(--acento); }
+  nav button { background:var(--acento-suave); color:var(--acento); }
+  nav button.on { background:var(--acento); color:#fff; }
+  h2 { color:var(--acento); }
+  .seccion { color:var(--acento); border-bottom-color:var(--acento-suave); }
+  button.primary { background:var(--acento); box-shadow:0 2px 6px rgba(0,0,0,.12); }
+  .segmentos button { background:var(--acento-suave); color:var(--acento); }
+  .segmentos button.on { background:var(--acento); color:#fff; }
+  .kpi { border-top-color:var(--acento); }
+  .card { border-left:3px solid var(--acento-suave); }
+  .bar i { background:var(--acento); }
+  .fila-stock b { color:var(--acento); }
+  .resumen-grande { color:var(--acento); }
+  .donut { }
+  .preview { background:var(--acento-suave); color:var(--acento); }
 </style>
 </head>
 <body>
@@ -1284,6 +1305,7 @@ $('btnNuevaImpresion').addEventListener('click', () => {
 
 // ---------- Navegación y arranque ----------
 function showTab(nombre) {
+  document.body.dataset.tab = nombre;
   ['resumen', 'bobinas', 'impresiones'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== nombre));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === nombre));
   window.scrollTo(0, 0);
