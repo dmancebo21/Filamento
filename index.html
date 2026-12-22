@@ -222,7 +222,8 @@
 <script>
 const CFG_KEY = 'filamento_cfg_v2';
 let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
-let bobinas = [], impresiones = [], colores = [];
+let bobinas = [], impresiones = [], colores = [], ajustes = [];
+let umbralActual = 100;
 let editandoId = null, editandoImpresionId = null;
 
 // Catálogo oficial de Bambu Lab PLA Basic: [nombre, código, color visual aproximado]
@@ -276,7 +277,7 @@ const eur = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigit
 const g = (n) => Number(n || 0).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' g';
 const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fechaHora = (t) => t ? new Date(t).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-const umbral = () => Number(localStorage.getItem('filamento_umbral')) || 100;
+const umbral = () => umbralActual;
 const tiempoTxt = (m) => (Math.floor(m / 60) ? Math.floor(m / 60) + ' h ' : '') + (m % 60) + ' min';
 const metrosTxt = (m) => Number(m).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m';
 const mensaje = (id, texto, error = false) => { const m = $(id); m.textContent = texto; m.className = 'msg' + (error ? ' err' : ''); };
@@ -335,11 +336,14 @@ async function api(path, opts = {}, reintento = false) {
 async function cargar() {
   $('estado').textContent = 'Sincronizando…';
   try {
-    [bobinas, impresiones, colores] = await Promise.all([
+    [bobinas, impresiones, colores, ajustes] = await Promise.all([
       api('bobinas?select=*&order=created_at.asc'),
       api('impresiones?select=*&order=fecha.desc,created_at.desc'),
-      api('colores?select=*&order=nombre.asc')
+      api('colores?select=*&order=nombre.asc'),
+      api('ajustes?select=*')
     ]);
+    const u = (ajustes || []).find(a => a.clave === 'umbral');
+    if (u) umbralActual = Number(u.valor) || 100;
     $('estado').textContent = 'Sincronizado · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   } catch (e) {
     $('estado').innerHTML = 'Error al cargar: ' + esc(e.message) + ' <button class="ghost" onclick="reconfigurar()">Cambiar conexión</button>';
@@ -762,11 +766,22 @@ function editarBobina(id) {
 
 $('bMaterial').addEventListener('change', alCambiarMaterial);
 $('bColorSel').addEventListener('change', alElegirColor);
-$('formUmbral').addEventListener('submit', (e) => {
+$('formUmbral').addEventListener('submit', async (e) => {
   e.preventDefault();
-  localStorage.setItem('filamento_umbral', String(Math.max(0, Number($('uUmbral').value) || 0)));
-  mensaje('msgUmbral', 'Umbral guardado: ' + umbral() + ' g.');
-  render();
+  const nuevo = Math.max(0, Number($('uUmbral').value) || 0);
+  mensaje('msgUmbral', 'Guardando…');
+  try {
+    await api('ajustes?on_conflict=clave', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=minimal',
+      body: JSON.stringify({ clave: 'umbral', valor: String(nuevo) })
+    });
+    umbralActual = nuevo;
+    mensaje('msgUmbral', 'Umbral guardado: ' + nuevo + ' g. Se aplica en todos tus dispositivos.');
+    render();
+  } catch (err) {
+    mensaje('msgUmbral', 'No se pudo guardar: ' + err.message, true);
+  }
 });
 
 $('bColorOtro').addEventListener('input', () => {
